@@ -365,7 +365,10 @@ public final class SettingsActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.setMargins(dp(16), dp(4), dp(16), dp(8));
             continueBtn.setOnClickListener(v -> {
-                startActivity(new Intent(this, MainActivity.class)
+                Class<?> target = Device.current(this) == Device.VISION
+                        ? VisionVrActivity.class
+                        : MainActivity.class;
+                startActivity(new Intent(this, target)
                         .putExtra("continue_boot", true)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
                 finish();
