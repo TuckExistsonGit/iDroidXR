@@ -257,29 +257,20 @@ type dirMode struct {
 // extract copies the tree under `from` (a path in the image) into dest, with the files'
 // permission bits, symbolic links and hard links. filter sees directories relative to from.
 func extract(img *image, from, dest string, opts extractOptions, progress func(files, bytes int64)) error {
-	if lowPrio && img.file != nil {
-		dropFileCache(int(img.file.Fd()))
-	}
-	if lowPrio {
-		fmt.Fprintf(os.Stderr, "fwprep: opening APFS reader\n")
-		_ = os.Stderr.Sync()
-	}
+	fmt.Fprintf(os.Stderr, "fwprep: enter extract lowPrio=%v workers=%d size=%d\n", lowPrio, workers, img.size)
+	_ = os.Stderr.Sync()
 	walker, err := img.reader()
 	if err != nil {
 		return err
 	}
-	if lowPrio {
-		fmt.Fprintf(os.Stderr, "fwprep: APFS reader open; looking up %q\n", from)
-		_ = os.Stderr.Sync()
-	}
+	fmt.Fprintf(os.Stderr, "fwprep: APFS reader open; looking up %q\n", from)
+	_ = os.Stderr.Sync()
 	top, err := walker.Lookup(from)
 	if err != nil {
 		return err
 	}
-	if lowPrio {
-		fmt.Fprintf(os.Stderr, "fwprep: starting tree walk\n")
-		_ = os.Stderr.Sync()
-	}
+	fmt.Fprintf(os.Stderr, "fwprep: starting tree walk\n")
+	_ = os.Stderr.Sync()
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return err
 	}
@@ -299,13 +290,8 @@ func extract(img *image, from, dest string, opts extractOptions, progress func(f
 					return
 				case <-tick():
 					files, bytes := e.files.Load(), e.bytes.Load()
-					if lowPrio && img.file != nil {
-						dropFileCache(int(img.file.Fd()))
-					}
-					if lowPrio {
-						fmt.Fprintf(os.Stderr, "fwprep: progress files=%d bytes=%d\n", files, bytes)
-						_ = os.Stderr.Sync()
-					}
+					fmt.Fprintf(os.Stderr, "fwprep: progress files=%d bytes=%d\n", files, bytes)
+					_ = os.Stderr.Sync()
 					progress(files, bytes)
 				}
 			}
