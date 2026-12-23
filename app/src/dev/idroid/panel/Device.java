@@ -87,6 +87,16 @@ enum Device {
             new long[] {13_322_605_482L, 0L, 10_000_000L, 10_000_000L, 300_000_000L},
             29_000_000_000L, 1f, 1088),
     /**
+     * Apple Vision Pro running visionOS.
+     */
+    VISION("RealityDevice14,1", "Apple Vision Pro", "Vision Pro", "visionOS", "2.1", "22N581", "vision",
+            "https://updates.cdn-apple.com/2026FallFCS/vision/VisionPro_2.1_22N581_Restore.ipsw",
+            12345678901L,
+            new String[] {"Firmware/all_flash/DeviceTree.j490ap.im4p", "141-74088-081.dmg.aea"},
+            new long[] {48783L, 12345678901L},
+            new long[] {13_322_605_482L, 0L, 10_000_000L, 10_000_000L, 300_000_000L},
+            32_000_000_000L, 1f, 3660),
+    /**
      * Apple TV 4K (3rd generation), Wi-Fi. Apple publishes no IPSW of it, only the full OTA
      * update, which is downloaded whole (ota): fwprep takes the device tree out of it too.
      */
@@ -195,7 +205,7 @@ enum Device {
      * from the nearest to it to the furthest.
      */
     static Device[] listed() {
-        return new Device[] {PHONE, PAD, MAC, WATCH, TV, HOMEVIEW};
+        return new Device[] {PHONE, PAD, MAC, WATCH, VISION, TV, HOMEVIEW};
     }
 
     /** Whether this device's firmware is installed (Kernel.hasFirmware, for any device; makes no directory). */

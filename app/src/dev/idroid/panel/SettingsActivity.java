@@ -1476,6 +1476,20 @@ public final class SettingsActivity extends Activity {
         if (installed)
             row(group(null), getString(R.string.settings_delete_system), getString(R.string.settings_delete_system_detail),
                     v -> deleteSystem());
+
+        // visionOS additions
+        LinearLayout visionGroup = group("visionOS (Quest / Pico)");
+        ui.switchRow(visionGroup, getString(R.string.visionos_toggle),
+                getString(R.string.visionos_enabled),
+                getSharedPreferences("panel", MODE_PRIVATE).getBoolean("visionos_enabled", false),
+                (button, checked) -> {
+                    getSharedPreferences("panel", MODE_PRIVATE).edit().putBoolean("visionos_enabled", checked).apply();
+                });
+        row(visionGroup, getString(R.string.visionos_install), null, v -> {
+            if (Device.current(this) != Device.VISION) {
+                switchTo(Device.VISION);
+            }
+        });
     }
 
     /** Fetches the bootstrap and Sileo from their projects; the setting goes on when both are there. */
