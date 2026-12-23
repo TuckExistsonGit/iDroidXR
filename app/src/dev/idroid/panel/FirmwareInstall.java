@@ -129,10 +129,11 @@ final class FirmwareInstall {
                 am.getMemoryInfo(mi);
                 if (mi.totalMem > 0 && mi.totalMem <= 10L * 1024L * 1024L * 1024L) {
                     java.util.Map<String, String> env = b.environment();
-                    env.put("GOMAXPROCS", "2");
-                    env.put("GOMEMLIMIT", "512MiB");
-                    env.put("GOGC", "50");
-                    env.put("FWPREP_WORKERS", "2");
+                    env.put("GOMAXPROCS", "1");
+                    env.put("GOMEMLIMIT", "256MiB");
+                    env.put("GOGC", "40");
+                    env.put("FWPREP_WORKERS", "1");
+                    env.put("FWPREP_LOW_PRIO", "1");
                 }
             }
             if (fd != null) {

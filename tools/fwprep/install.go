@@ -237,6 +237,14 @@ func install(args []string) error {
 
 	// CI and the app's fwprep.log both capture stderr. Keep the progress
 	// protocol on stdout independent of the timings.
+	if os.Getenv("FWPREP_LOW_PRIO") == "1" {
+		lowerPriority()
+	}
+	logStage := func(msg string) {
+		fmt.Fprintf(os.Stderr, "fwprep: %s\n", msg)
+		_ = os.Stderr.Sync()
+	}
+	logStage("install start device=" + *device)
 	var current string
 	var started time.Time
 	step := func(name string) {
@@ -253,10 +261,12 @@ func install(args []string) error {
 	if fw.ota != "" {
 		systemImage = fw.ota
 	}
+	logStage("opening system image " + systemImage)
 	im, err := open(systemImage)
 	if err != nil {
 		return err
 	}
+	logStage("opened system image; extracting")
 	systemCache := ""
 	if fw.cryptexImage == "" {
 		systemCache = iosCacheDir

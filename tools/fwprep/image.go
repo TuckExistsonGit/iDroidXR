@@ -37,6 +37,7 @@ type image struct {
 
 // workers is how many files are unpacked at once: one a processor, unless FWPREP_WORKERS caps it.
 var workers = defaultWorkers()
+var lowPrio = os.Getenv("FWPREP_LOW_PRIO") == "1"
 
 func defaultWorkers() int {
 	n := runtime.NumCPU()
@@ -515,6 +516,9 @@ func (e *extractor) file(r volumeReader, buf []byte, id uint64, path string) err
 			out.Close()
 			return err
 		}
+	}
+	if lowPrio && f.Size >= 1<<20 {
+		dropFileCache(int(out.Fd()))
 	}
 	if err := out.Close(); err != nil {
 		return err

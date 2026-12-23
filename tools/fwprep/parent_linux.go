@@ -27,3 +27,13 @@ func endWithParent() error {
 	}
 	return nil
 }
+
+// lowerPriority drops CPU priority so Horizon OS / Android compositors stay responsive.
+func lowerPriority() {
+	_ = unix.Setpriority(unix.PRIO_PROCESS, 0, 19)
+}
+
+// dropFileCache hints the kernel to evict a file's pages from page cache.
+func dropFileCache(fd int) {
+	_ = unix.Fadvise(fd, 0, 0, unix.FADV_DONTNEED)
+}

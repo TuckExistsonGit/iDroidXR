@@ -6,3 +6,6 @@ package main
 
 // endWithParent: on a computer, `fwprep dmg` is a command of its own (parent_linux.go).
 func endWithParent() error { return nil }
+
+func lowerPriority() {}
+func dropFileCache(fd int) {}
