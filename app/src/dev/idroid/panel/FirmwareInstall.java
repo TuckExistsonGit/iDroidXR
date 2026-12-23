@@ -142,6 +142,7 @@ final class FirmwareInstall {
                     env.put("GOGC", "40");
                     env.put("FWPREP_WORKERS", "1");
                     env.put("FWPREP_LOW_PRIO", "1");
+                    env.put("FWPREP_SKIP_PACGA", "1");
                 }
             }
             if (fd != null) {

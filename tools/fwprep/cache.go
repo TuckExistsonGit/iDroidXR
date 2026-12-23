@@ -1194,7 +1194,17 @@ type Options struct {
 // defaults, which suit a host with every feature.
 func HostOptions() Options {
 	o := hostOptions(runtime.GOOS, runtime.GOARCH, hostHWCap)
-	o.SoftPacga = coresDiffer(pacgaByCore())
+	if os.Getenv("FWPREP_SKIP_PACGA") == "1" {
+		o.SoftPacga = true
+		fmt.Fprintf(os.Stderr, "fwprep: skipping pacgaByCore probe (SoftPacga=true)\n")
+		_ = os.Stderr.Sync()
+	} else {
+		fmt.Fprintf(os.Stderr, "fwprep: running pacgaByCore probe\n")
+		_ = os.Stderr.Sync()
+		o.SoftPacga = coresDiffer(pacgaByCore())
+		fmt.Fprintf(os.Stderr, "fwprep: pacgaByCore done (SoftPacga=%v)\n", o.SoftPacga)
+		_ = os.Stderr.Sync()
+	}
 	return o
 }
 
