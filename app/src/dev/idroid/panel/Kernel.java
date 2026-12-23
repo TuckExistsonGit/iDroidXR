@@ -23,6 +23,13 @@ import java.nio.file.Path;
  */
 final class Kernel {
     private static final String TAG = "iDroid";
+
+    static File externalLog(Context c, File fallbackDir, String name) {
+        File ext = c.getExternalFilesDir(null);
+        File dir = ext != null ? ext : fallbackDir;
+        dir.mkdirs();
+        return new File(dir, name);
+    }
     private static final long PANEL_GONE_MS = 5000;  // for a killed system's panel link to close
     private static final long PHANTOM_SETTLE_MS = 300;  // wait for PhantomProcessList trimming to finish
     static final String DEFAULT_SERIAL = "F2LXJ0NN0D27";
@@ -355,7 +362,7 @@ final class Kernel {
             process = new ProcessBuilder(cmd)
                     .directory(home)
                     .redirectErrorStream(true)
-                    .redirectOutput(new File(home, "ikernel.log"))
+                    .redirectOutput(externalLog(c, home, "ikernel.log"))
                     .start();
             if (enableIap) carPlayBluetoothBoot = thisBoot;
             synchronized (boot) {

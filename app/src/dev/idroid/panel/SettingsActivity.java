@@ -354,6 +354,25 @@ public final class SettingsActivity extends Activity {
         bar.addView(title);
         root.addView(bar);
 
+        if (getIntent() != null && getIntent().getBooleanExtra("pre_boot", false)) {
+            android.widget.Button continueBtn = new android.widget.Button(this);
+            continueBtn.setText("Continue Boot");
+            continueBtn.setAllCaps(false);
+            continueBtn.setTextColor(android.graphics.Color.WHITE);
+            continueBtn.setBackgroundColor(GREEN);
+            continueBtn.setPadding(dp(16), dp(12), dp(16), dp(12));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.setMargins(dp(16), dp(4), dp(16), dp(8));
+            continueBtn.setOnClickListener(v -> {
+                startActivity(new Intent(this, MainActivity.class)
+                        .putExtra("continue_boot", true)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
+                finish();
+            });
+            root.addView(continueBtn, lp);
+        }
+
         scroll = new ScrollView(this);
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);

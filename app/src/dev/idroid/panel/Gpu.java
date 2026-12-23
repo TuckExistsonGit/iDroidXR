@@ -210,7 +210,7 @@ final class Gpu {
         String libs = c.getApplicationInfo().nativeLibraryDir;
         File host = new File(libs, HOST);
         if (!host.exists() || new File(home, "no-gpu").exists()) return Collections.emptyList();
-        File dir = new File(home, "gpu"), log = new File(home, "gpu-host.log");
+        File dir = new File(home, "gpu"), log = Kernel.externalLog(c, home, "gpu-host.log");
         new File(dir, "tmp").mkdirs();
         try {
             DriverPolicy policy = DriverPolicy.current(c, home);
