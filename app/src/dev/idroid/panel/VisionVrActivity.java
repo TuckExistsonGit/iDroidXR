@@ -81,19 +81,16 @@ public final class VisionVrActivity extends Activity implements SurfaceHolder.Ca
 
     @Override
     public void surfaceCreated(SurfaceHolder holder) {
-        DisplayLink.surface(surfaceView, holder.getSurface());
         Log.i(TAG, "VR surface attached");
     }
 
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        DisplayLink.surface(surfaceView, holder.getSurface());
         Log.i(TAG, "VR surface changed: " + width + "x" + height);
     }
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
-        DisplayLink.surface(surfaceView, null);
         Log.i(TAG, "VR surface destroyed");
     }
 }
