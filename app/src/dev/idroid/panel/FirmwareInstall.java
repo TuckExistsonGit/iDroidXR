@@ -119,8 +119,16 @@ final class FirmwareInstall {
                     "-root", staging.getPath(),
                     "-ikernel", libs + "/libikernel.so",
                     "-device", device.model)
-                    .directory(home)
-                    .redirectError(new File(home, "fwprep.log"));
+                    .directory(home);
+            File extDir = context.getExternalFilesDir(null);
+            File fwprepLog = new File(extDir != null ? extDir : home, "fwprep.log");
+            if (fwprepLog.getParentFile() != null) fwprepLog.getParentFile().mkdirs();
+            try (java.io.FileOutputStream fos = new java.io.FileOutputStream(fwprepLog, false)) {
+                String hdr = "FirmwareInstall: device=" + device.model + " local=" + (local != null) + "\n";
+                fos.write(hdr.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                fos.getFD().sync();
+            } catch (IOException ignored) {}
+            b.redirectError(ProcessBuilder.Redirect.appendTo(fwprepLog));
             // On 8 GB headsets (e.g. Quest 3S) and similar devices, keep fwprep's Go heap,
             // worker count, and concurrent I/O bounded so Horizon OS doesn't freeze/watchdog-reboot.
             android.app.ActivityManager am = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
