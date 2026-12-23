@@ -122,6 +122,9 @@
         <meta-data
             android:name="moe.shizuku.client.V3_SUPPORT"
             android:value="true" />
+        <meta-data
+            android:name="com.oculus.supportedDevices"
+            android:value="quest3s|quest3|quest2|questpro" />
         <!-- iOS kept running while the app is elsewhere (BackgroundService). -->
         <service
             android:name=".BackgroundService"

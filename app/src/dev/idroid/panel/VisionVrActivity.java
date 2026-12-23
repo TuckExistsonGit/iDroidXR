@@ -17,8 +17,8 @@ import android.widget.TextView;
 
 /**
  * VR entry point for visionOS (RealityDevice14,1) on Meta Quest / Android XR headsets.
- * Launches in landscape immersive mode with com.oculus.intent.category.VR, attaches a
- * SurfaceView to DisplayLink, and delegates booting to MainActivity / Kernel.
+ * Probes the OpenXR runtime via XrBridge, launches in landscape immersive mode with
+ * com.oculus.intent.category.VR, and delegates booting to MainActivity / Kernel.
  */
 public final class VisionVrActivity extends Activity implements SurfaceHolder.Callback {
     private static final String TAG = "iDroid-VR";
@@ -40,8 +40,13 @@ public final class VisionVrActivity extends Activity implements SurfaceHolder.Ca
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
+        boolean xrAvail = XrBridge.isAvailable();
+        boolean xrReady = xrAvail && XrBridge.startProbe(this);
+        String xrLine = xrReady ? "OpenXR runtime ready"
+                : (xrAvail ? "OpenXR probe failed" : "OpenXR loader unavailable");
+
         statusView = new TextView(this);
-        statusView.setText("visionOS VR Mode\nWaiting for first frame...");
+        statusView.setText("visionOS VR Mode\n" + xrLine + "\nWaiting for first frame...");
         statusView.setTextColor(0xCCFFFFFF);
         statusView.setTextSize(16f);
         statusView.setGravity(Gravity.CENTER);
@@ -51,7 +56,7 @@ public final class VisionVrActivity extends Activity implements SurfaceHolder.Ca
                 Gravity.CENTER));
 
         setContentView(root);
-        Log.i(TAG, "VisionVrActivity created for " + Device.current(this).model);
+        Log.i(TAG, "VisionVrActivity created for " + Device.current(this).model + " (" + xrLine + ")");
 
         if (getIntent() != null && getIntent().getBooleanExtra("continue_boot", false)) {
             startActivity(new Intent(this, MainActivity.class)
@@ -65,6 +70,12 @@ public final class VisionVrActivity extends Activity implements SurfaceHolder.Ca
     protected void onResume() {
         super.onResume();
         enterImmersive();
+    }
+
+    @Override
+    protected void onDestroy() {
+        XrBridge.stopProbe();
+        super.onDestroy();
     }
 
     @SuppressWarnings("deprecation")
