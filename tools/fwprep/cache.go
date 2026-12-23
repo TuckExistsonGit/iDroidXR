@@ -877,6 +877,8 @@ func selectCodePatches(dir string) {
 		return
 	}
 	id := fmt.Sprintf("%x", uuid)
+	fmt.Fprintf(os.Stderr, "fwprep: dyld shared cache UUID=%s\n", id)
+	_ = os.Stderr.Sync()
 	if id == phoneCacheUUID {
 		activePatches = codePatches
 	} else if id == padCacheUUID {

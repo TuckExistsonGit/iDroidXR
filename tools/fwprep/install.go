@@ -58,7 +58,8 @@ type firmwareSet struct {
 const (
 	phoneDevice = "iPhone14,7"
 	macDevice   = "MacBookAir10,1"
-	tvDevice    = "AppleTV14,1"
+	tvDevice     = "AppleTV14,1"
+	visionDevice = "RealityDevice14,1"
 )
 
 // The firmwares install knows, by device. Device.java lists the same IPSW members.
@@ -359,7 +360,9 @@ func install(args []string) error {
 	}
 
 	step("cache")
-	if err := patchCache(cacheDir); err != nil {
+	if *device == visionDevice {
+		logStage("skipping iPhone code patches for " + *device + " (only generic cache prep applies)")
+	} else if err := patchCache(cacheDir); err != nil {
 		return fmt.Errorf("shared cache: %w", err)
 	}
 
