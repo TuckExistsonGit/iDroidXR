@@ -41,6 +41,7 @@
 #include "../../kernel/display_link.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "iDroid", __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "iDroid", __VA_ARGS__)
 
 enum { kBuffers = 16 };
 struct Buffer {
