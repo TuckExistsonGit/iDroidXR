@@ -270,8 +270,8 @@ fi
 "$ZIPALIGN" -f 4 "$O/base.apk" "$O/aligned.apk"
 # One signing key for every build, so a new build installs over the last one.
 KS=build/debug.keystore
-[ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug -keyalg RSA \
+[ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias debug -keyalg RSA -sigalg SHA256withRSA -digestalg SHA-256 \
   -keysize 2048 -validity 10000 -dname "CN=iDroid debug" >/dev/null 2>&1
-"$APKSIGNER" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --out "$O/idroid.apk" "$O/aligned.apk"
+"$APKSIGNER" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --v2-signing-enabled true --v3-signing-enabled true --out "$O/idroid.apk" "$O/aligned.apk"
 ls -l "$O/idroid.apk"
 echo "build-apk.sh: version $VERSION_NAME ($VERSION_CODE)"
