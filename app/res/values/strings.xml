@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The panel, while iOS is not on it yet. -->
+    <!-- visionOS additions -->
+    <string name="visionos_toggle">visionOS support (Quest / Pico)</string>
+    <string name="visionos_install">Install visionOS firmware</string>
+    <string name="visionos_enabled">visionOS enabled</string>
     <string name="status_first_boot">Starting iOS for the first time</string>
     <string name="status_first_boot_detail">This takes about a minute. Later starts are faster.</string>
     <string name="status_failed">iOS did not start</string>
