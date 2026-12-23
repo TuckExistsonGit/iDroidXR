@@ -13,7 +13,6 @@ import android.os.Looper;
 import android.util.Log;
 import android.view.Display;
 import android.view.Gravity;
-import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -24,7 +23,7 @@ import android.widget.TextView;
  * Probes the OpenXR runtime via XrBridge, mounts a PanelView directly so DisplayLink
  * attaches the live GPU surface without bouncing to 2D MainActivity, and boots Kernel.
  */
-public final class VisionVrActivity extends Activity implements SurfaceHolder.Callback {
+public final class VisionVrActivity extends Activity {
     private static final String TAG = "iDroid-VR";
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -73,7 +72,6 @@ public final class VisionVrActivity extends Activity implements SurfaceHolder.Ca
         // PanelView registers itself as a SurfaceHolder.Callback in its constructor and
         // manages DisplayLink.surface(...) attach/detach under its own drawLock.
         panel = new PanelView(this);
-        panel.getHolder().addCallback(this);
         link = new PanelLink(panel, this, gamepad);
         panel.setLink(link);
         root.addView(panel, new FrameLayout.LayoutParams(
@@ -210,31 +208,5 @@ public final class VisionVrActivity extends Activity implements SurfaceHolder.Ca
                         | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
                         | View.SYSTEM_UI_FLAG_FULLSCREEN);
-    }
-
-    @Override
-    public void surfaceCreated(SurfaceHolder holder) {
-        Log.i(TAG, "VR surface attached");
-        syncDisplayRefreshRate();
-        if (panel != null && holder.getSurface() != null) {
-            DisplayLink.surface(panel, holder.getSurface());
-        }
-    }
-
-    @Override
-    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        Log.i(TAG, "VR surface changed: " + width + "x" + height);
-        syncDisplayRefreshRate();
-        if (panel != null && holder.getSurface() != null) {
-            DisplayLink.surface(panel, holder.getSurface());
-        }
-    }
-
-    @Override
-    public void surfaceDestroyed(SurfaceHolder holder) {
-        Log.i(TAG, "VR surface destroyed");
-        if (panel != null) {
-            DisplayLink.surface(panel, null);
-        }
     }
 }

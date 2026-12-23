@@ -1452,6 +1452,8 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env,
   }
   g_timeline.count = 0;
   g_has_surface = (surface != NULL);
+  LOGI("display link: setSurface surface=%d parent=%d new_parent=%d owned=%d layer=%d",
+       surface != NULL, parent != NULL, new_parent != NULL, new_owned, g_layer != NULL);
   pace(0, 0, 0);
   send_showing();
   if (!g_started) {
