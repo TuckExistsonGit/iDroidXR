@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <!-- Optional foreground Bluetooth discovery on Android 12 and later. -->
@@ -77,6 +78,18 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".VrActivity"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="density|keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="com.oculus.intent.category.VR" />
+            </intent-filter>
+        </activity>
+        <activity
             android:name=".SetupActivity"
             android:exported="false"
             android:theme="@style/Theme.Idroid"
@@ -105,6 +118,9 @@
         <meta-data
             android:name="moe.shizuku.client.V3_SUPPORT"
             android:value="true" />
+        <meta-data
+            android:name="com.oculus.supportedDevices"
+            android:value="quest3s|quest3|quest2|questpro" />
         <!-- iOS kept running while the app is elsewhere (BackgroundService). -->
         <service
             android:name=".BackgroundService"
