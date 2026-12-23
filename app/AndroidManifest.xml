@@ -11,6 +11,8 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <!-- Optional Meta Quest / Android XR VR head-tracking support for visionOS. -->
     <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" />
+    <uses-feature android:name="oculus.software.handtracking" android:required="false" />
+    <uses-permission android:name="com.oculus.permission.HAND_TRACKING" />
     <!-- Optional foreground Bluetooth discovery on Android 12 and later. -->
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
