@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"strings"
 	"time"
 
@@ -125,6 +126,8 @@ func installEntries(system bool, cacheDir string) entryFilter {
 
 // Rebase and rewrite each subcache while its pages are still hot. Waiting for the
 // entire volume to be written can cost a second read of several GB on a phone.
+var prepareCacheMu sync.Mutex
+
 func installOptions(dest string, system bool, cacheDir string) extractOptions {
 	opts := extractOptions{filter: installEntries(system, cacheDir)}
 	if cacheDir != "" {
@@ -132,6 +135,9 @@ func installOptions(dest string, system bool, cacheDir string) extractOptions {
 		host := HostOptions()
 		opts.afterWrite = func(path string) error {
 			if name, ok := strings.CutPrefix(path, prefix); ok && cacheFileName.MatchString(name) {
+				// Serialize RW MAP_SHARED subcache rewrites so only one large file is dirtied at a time.
+				prepareCacheMu.Lock()
+				defer prepareCacheMu.Unlock()
 				return prepareCacheFile(path, host, false)
 			}
 			return nil

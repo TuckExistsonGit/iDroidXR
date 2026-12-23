@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,8 +35,20 @@ type image struct {
 	size   int64
 }
 
-// workers is how many files are unpacked at once: one a processor.
-var workers = runtime.NumCPU()
+// workers is how many files are unpacked at once: one a processor, unless FWPREP_WORKERS caps it.
+var workers = defaultWorkers()
+
+func defaultWorkers() int {
+	n := runtime.NumCPU()
+	if s := os.Getenv("FWPREP_WORKERS"); s != "" {
+		if v, err := strconv.Atoi(s); err == nil && v >= 1 {
+			if v < n {
+				return v
+			}
+		}
+	}
+	return max(n, 1)
+}
 
 func openImage(path string) (*image, error) {
 	f, err := os.Open(path)
@@ -64,7 +77,11 @@ func openImageSource(path string, source io.ReaderAt, size int64) (*image, error
 		if err != nil {
 			return nil, err
 		}
-		r, err := aea.NewReader(source, size, key, (workers*8+32)<<20)
+		cacheBytes := (workers*8 + 32) << 20
+		if cacheBytes > 64<<20 {
+			cacheBytes = 64 << 20
+		}
+		r, err := aea.NewReader(source, size, key, cacheBytes)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}

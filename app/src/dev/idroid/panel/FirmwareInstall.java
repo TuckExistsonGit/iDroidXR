@@ -121,6 +121,20 @@ final class FirmwareInstall {
                     "-device", device.model)
                     .directory(home)
                     .redirectError(new File(home, "fwprep.log"));
+            // On 8 GB headsets (e.g. Quest 3S) and similar devices, keep fwprep's Go heap,
+            // worker count, and concurrent I/O bounded so Horizon OS doesn't freeze/watchdog-reboot.
+            android.app.ActivityManager am = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) {
+                android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                if (mi.totalMem > 0 && mi.totalMem <= 10L * 1024L * 1024L * 1024L) {
+                    java.util.Map<String, String> env = b.environment();
+                    env.put("GOMAXPROCS", "2");
+                    env.put("GOMEMLIMIT", "512MiB");
+                    env.put("GOGC", "50");
+                    env.put("FWPREP_WORKERS", "2");
+                }
+            }
             if (fd != null) {
                 try { Os.lseek(fd.getFileDescriptor(), 0, OsConstants.SEEK_SET); }
                 catch (android.system.ErrnoException e) { throw new IOException("Select a local, seekable IPSW file", e); }
