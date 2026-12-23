@@ -21,6 +21,7 @@ const phoneModel = "iPhone14,7"
 // The built-in panels, in pixels and pixels an inch, by model (Apple's published sizes).
 var panels = map[string][3]int{
 	"HomeAccessory17,1": {1088, 1088, 220},
+	"RealityDevice14,1": {3660, 3200, 3386}, // Apple Vision Pro (per eye)
 	"AppleTV14,1":       {3840, 2160, 160},
 	"Watch7,1":          {352, 430, 326}, "Watch7,3": {352, 430, 326}, // Series 9, 41 mm
 	"Watch7,2": {396, 484, 326}, "Watch7,4": {396, 484, 326}, // Series 9, 45 mm
@@ -49,6 +50,8 @@ func writeIdentity(dir string, dt *dtNode) error {
 		lines = append(lines, "hostname=Apple-Watch")
 	} else if model == "HomeAccessory17,1" {
 		lines = append(lines, "hostname=HomeView")
+	} else if strings.HasPrefix(model, "RealityDevice") {
+		lines = append(lines, "hostname=Vision-Pro")
 	} else if strings.HasPrefix(model, "AppleTV") {
 		lines = append(lines, "hostname=Apple-TV")
 	} else if strings.HasPrefix(model, "Mac") {

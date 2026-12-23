@@ -1000,6 +1000,7 @@ final class Kernel {
         if (persisted != null) return persisted;
         Device d = Device.current(c);
         if (d == Device.HOMEVIEW) return "H0MEV1EWJ490";
+        if (d == Device.VISION) return "V1S10NPRN301";
         if (d == Device.TV) return "F2LXJ0NNJ255";
         if (d == Device.PAD) return DEFAULT_PAD_SERIAL;
         if (d == Device.MAC) return DEFAULT_MAC_SERIAL;

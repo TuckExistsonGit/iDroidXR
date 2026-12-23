@@ -87,15 +87,19 @@ enum Device {
             new long[] {13_322_605_482L, 0L, 10_000_000L, 10_000_000L, 300_000_000L},
             29_000_000_000L, 1f, 1088),
     /**
-     * Apple Vision Pro running visionOS.
+     * Apple Vision Pro (1st generation, n301ap) running visionOS 27.3.1 (24N340).
+     * Like the watch and HomeView, its IPSW has no OS or App cryptex: the shared cache is on
+     * the System volume.
      */
-    VISION("RealityDevice14,1", "Apple Vision Pro", "Vision Pro", "visionOS", "2.1", "22N581", "vision",
-            "https://updates.cdn-apple.com/2026FallFCS/vision/VisionPro_2.1_22N581_Restore.ipsw",
-            12345678901L,
-            new String[] {"Firmware/all_flash/DeviceTree.j490ap.im4p", "141-74088-081.dmg.aea"},
-            new long[] {48783L, 12345678901L},
-            new long[] {13_322_605_482L, 0L, 10_000_000L, 10_000_000L, 300_000_000L},
-            32_000_000_000L, 1f, 3660),
+    VISION("RealityDevice14,1", "Apple Vision Pro", "Vision Pro", "visionOS", "27.3.1", "24N340", "vision",
+            "https://updates.cdn-apple.com/2026FallFCS/fe30979f-2cfd-4e84-be08-16a13cbae7a3/"
+                    + "Apple_Vision_Pro_27.3.1_24N340_Restore.ipsw",
+            13022020566L,
+            new String[] {"Firmware/all_flash/DeviceTree.n301ap.im4p", "141-78498-080.dmg.aea"},
+            // The ZIP stores 47100 bytes for the tree. fwprep checks its 47085 bytes after inflation.
+            new long[] {47100L, 12348030976L},
+            new long[] {19_000_000_000L, 0L, 10_000_000L, 10_000_000L, 300_000_000L},
+            42_000_000_000L, 3660f / 3200f, 3660),
     /**
      * Apple TV 4K (3rd generation), Wi-Fi. Apple publishes no IPSW of it, only the full OTA
      * update, which is downloaded whole (ota): fwprep takes the device tree out of it too.

@@ -70,6 +70,8 @@ var firmwares = map[string]firmwareSet{
 	"iPad14,1": {11076975641, "141-10472-224.dmg.aea", 8053063680, "141-09336-234.dmg.aea", 2415919104, appCryptexImage, appCryptexSize, "DeviceTree.j310ap.im4p", 40079, "", 0},
 	// HomeView: 27.3 (24V669), laid out as the watch's.
 	"HomeAccessory17,1": {8534079936, "141-74088-081.dmg.aea", 7449083904, "", 0, "", 0, "DeviceTree.j490ap.im4p", 48817, "", 0},
+	// Apple Vision Pro (1st gen, n301ap): visionOS 27.3.1 (24N340), laid out as the watch's.
+	"RealityDevice14,1": {13022020566, "141-78498-080.dmg.aea", 12348030976, "", 0, "", 0, "DeviceTree.n301ap.im4p", 47085, "", 0},
 	// Apple TV 4K (3rd generation): tvOS 27.3 (24K312).
 	tvDevice: {
 		deviceTree: "DeviceTree.j255ap.im4p",
