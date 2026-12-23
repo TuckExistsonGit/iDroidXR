@@ -15,8 +15,16 @@ import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import java.io.File;
+import java.io.RandomAccessFile;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 /**
  * VR entry point for visionOS (RealityDevice14,1) on Meta Quest / Android XR headsets.
@@ -25,37 +33,40 @@ import android.widget.TextView;
  */
 public final class VisionVrActivity extends Activity {
     private static final String TAG = "iDroid-VR";
+    private static final String LOG_DIR = "/sdcard/android/data/dev.idroid.panel/";
+    private static final int TIMEOUT_SECONDS = 180; // 3 minutes
+    private static final int POLL_INTERVAL_MS = 500;
+    private static final int TIMEOUT_POLLS = TIMEOUT_SECONDS * 1000 / POLL_INTERVAL_MS;
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Gamepad gamepad = new Gamepad(mainHandler);
     private PanelView panel;
     private PanelLink link;
     private TextView statusView;
+    private FrameLayout rootLayout;
+    private LinearLayout errorOverlay;
     private Kernel.EndListener end;
     private boolean statusHidden;
+    private boolean errorShown;
+    private int pollCount;
+    private long bootStartTime;
 
     private final Runnable frameWatch = new Runnable() {
-        private int noFrameCount = 0;
-        private static final int NO_FRAME_TIMEOUT = 30;  // 30 * 500ms = 15s until fallback
-
         @Override
         public void run() {
-            if (isFinishing() || isDestroyed() || statusHidden || statusView == null) return;
+            if (isFinishing() || isDestroyed() || statusHidden || errorShown || statusView == null) return;
             if (DisplayLink.frames() > 0 || (panel != null && panel.showsIos())) {
                 statusHidden = true;
                 statusView.setVisibility(View.GONE);
-                noFrameCount = 0;  // reset timeout on success
+                if (errorOverlay != null) errorOverlay.setVisibility(View.GONE);
                 return;
             }
-            noFrameCount++;
-            if (noFrameCount >= NO_FRAME_TIMEOUT) {
-                // No frames received after timeout: show "visionOS Didnt start" fallback
-                statusHidden = true;
-                statusView.setText("visionOS Didnt start");
-                statusView.setVisibility(View.VISIBLE);
+            pollCount++;
+            if (pollCount >= TIMEOUT_POLLS) {
+                showErrorOverlay();
                 return;
             }
-            mainHandler.postDelayed(this, 500);
+            mainHandler.postDelayed(this, POLL_INTERVAL_MS);
         }
     };
 
@@ -78,15 +89,15 @@ public final class VisionVrActivity extends Activity {
         };
         Kernel.onEnd = end;
 
-        FrameLayout root = new FrameLayout(this);
-        root.setBackgroundColor(Color.BLACK);
+        rootLayout = new FrameLayout(this);
+        rootLayout.setBackgroundColor(Color.BLACK);
 
         // PanelView registers itself as a SurfaceHolder.Callback in its constructor and
         // manages DisplayLink.surface(...) attach/detach under its own drawLock.
         panel = new PanelView(this);
         link = new PanelLink(panel, this, gamepad);
         panel.setLink(link);
-        root.addView(panel, new FrameLayout.LayoutParams(
+        rootLayout.addView(panel, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -96,16 +107,17 @@ public final class VisionVrActivity extends Activity {
                 : (xrAvail ? "OpenXR probe failed" : "OpenXR loader unavailable");
 
         statusView = new TextView(this);
-        statusView.setText("visionOS VR Mode\n" + xrLine + "\nWaiting for first frame...");
-        statusView.setTextColor(0xCCFFFFFF);
-        statusView.setTextSize(16f);
+        statusView.setText("visionOS Booting...\n" + xrLine + "\nPlease wait...");
+        statusView.setTextColor(0xFFFFFFFF);
+        statusView.setTextSize(18f);
         statusView.setGravity(Gravity.CENTER);
-        root.addView(statusView, new FrameLayout.LayoutParams(
+        rootLayout.addView(statusView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
 
-        setContentView(root);
+        setContentView(rootLayout);
+        bootStartTime = System.currentTimeMillis();
         Log.i(TAG, "VisionVrActivity created for " + Device.current(this).model + " (" + xrLine + ")");
     }
 
@@ -207,6 +219,110 @@ public final class VisionVrActivity extends Activity {
         float liveHz = d.getRefreshRate();
         if (modeHz > 0f || liveHz > 0f) {
             DisplayLink.displayRefreshRate(d.getDisplayId(), modeHz, liveHz, false);
+        }
+    }
+
+    private void showErrorOverlay() {
+        if (errorShown || rootLayout == null) return;
+        errorShown = true;
+        if (statusView != null) statusView.setVisibility(View.GONE);
+
+        Context ctx = this;
+        File ikernelLog = new File(Kernel.home(ctx), "ikernel.log");
+        String logSnippet = readLastLines(ikernelLog, 20);
+
+        errorOverlay = new LinearLayout(ctx);
+        errorOverlay.setOrientation(LinearLayout.VERTICAL);
+        errorOverlay.setBackgroundColor(0xEE000000);
+        errorOverlay.setGravity(Gravity.CENTER);
+        errorOverlay.setPadding(48, 48, 48, 48);
+
+        TextView titleView = new TextView(ctx);
+        titleView.setText("visionOS hasnt started, latest log here:\n" + ikernelLog.getAbsolutePath());
+        titleView.setTextColor(0xFFFF5555);
+        titleView.setTextSize(16f);
+        titleView.setGravity(Gravity.CENTER);
+        errorOverlay.addView(titleView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        ScrollView scroll = new ScrollView(ctx);
+        TextView logView = new TextView(ctx);
+        logView.setText(logSnippet);
+        logView.setTextColor(0xFFCCCCCC);
+        logView.setTextSize(12f);
+        scroll.addView(logView);
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 400);
+        scrollParams.setMargins(0, 24, 0, 24);
+        errorOverlay.addView(scroll, scrollParams);
+
+        LinearLayout btnLayout = new LinearLayout(ctx);
+        btnLayout.setOrientation(LinearLayout.HORIZONTAL);
+        btnLayout.setGravity(Gravity.CENTER);
+
+        Button btnContinue = new Button(ctx);
+        btnContinue.setText("Continue");
+        btnContinue.setOnClickListener(v -> {
+            errorOverlay.setVisibility(View.GONE);
+            errorShown = false; // allow retry / continuing
+        });
+
+        Button btnGpuLog = new Button(ctx);
+        btnGpuLog.setText("View gpu-host.log");
+        btnGpuLog.setOnClickListener(v -> {
+            File gpuLog = new File(Kernel.home(ctx), "gpu-host.log");
+            String gpuSnippet = readLastLines(gpuLog, 30);
+            logView.setText(gpuSnippet);
+            titleView.setText("gpu-host.log:\n" + gpuLog.getAbsolutePath());
+        });
+
+        Button btnExit = new Button(ctx);
+        btnExit.setText("Exit");
+        btnExit.setOnClickListener(v -> finishAndRemoveTask());
+
+        LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT);
+        btnParams.setMargins(16, 0, 16, 0);
+
+        btnLayout.addView(btnContinue, btnParams);
+        btnLayout.addView(btnGpuLog, btnParams);
+        btnLayout.addView(btnExit, btnParams);
+
+        errorOverlay.addView(btnLayout, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        rootLayout.addView(errorOverlay, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private String readLastLines(File file, int maxLines) {
+        if (!file.exists() || !file.isFile()) {
+            return "(Log file not found: " + file.getAbsolutePath() + ")";
+        }
+        try (RandomAccessFile raf = new RandomAccessFile(file, "r")) {
+            long length = raf.length();
+            if (length == 0) return "(Log file is empty)";
+            long pos = length - 1;
+            int linesFound = 0;
+            StringBuilder sb = new StringBuilder();
+            while (pos >= 0 && linesFound <= maxLines) {
+                raf.seek(pos);
+                int c = raf.read();
+                if (c == '\n' || pos == 0) {
+                    linesFound++;
+                }
+                pos--;
+            }
+            if (pos < 0) raf.seek(0);
+            byte[] buf = new byte[(int) (length - raf.getFilePointer())];
+            raf.readFully(buf);
+            return new String(buf, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            return "(Error reading log: " + e.getMessage() + ")";
         }
     }
 
