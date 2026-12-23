@@ -19,7 +19,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v39\n"
+const launchdPruneVersion = "p1-2-v40\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -465,6 +465,7 @@ var launchdDisabledPrograms = map[string]bool{
 	"/usr/libexec/polarisd": true,
 	"/System/Library/PrivateFrameworks/RealityCamera.framework/realitycamerad": true,
 	"/usr/libexec/realitycoprocessorloaderd": true,
+	"/System/Library/PrivateFrameworks/CVCalibration.framework/Daemon/cvcalibrationd": true,
 }
 
 // Core system daemons whose launchd.plist definitions stay completely untouched (eager
