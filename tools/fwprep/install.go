@@ -138,7 +138,16 @@ func installOptions(dest string, system bool, cacheDir string) extractOptions {
 				// Serialize RW MAP_SHARED subcache rewrites so only one large file is dirtied at a time.
 				prepareCacheMu.Lock()
 				defer prepareCacheMu.Unlock()
-				return prepareCacheFile(path, host, false)
+				if lowPrio {
+					fmt.Fprintf(os.Stderr, "fwprep: prepareCacheFile start %s\n", name)
+					_ = os.Stderr.Sync()
+				}
+				err := prepareCacheFile(path, host, false)
+				if lowPrio {
+					fmt.Fprintf(os.Stderr, "fwprep: prepareCacheFile done %s err=%v\n", name, err)
+					_ = os.Stderr.Sync()
+				}
+				return err
 			}
 			return nil
 		}

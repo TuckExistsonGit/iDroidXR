@@ -1387,7 +1387,11 @@ func mapFile(path string, fn func(b []byte) error) error {
 		return err
 	}
 	defer syscall.Munmap(b)
-	return fn(b)
+	err = fn(b)
+	if lowPrio {
+		dropFileCache(int(f.Fd()))
+	}
+	return err
 }
 
 // patchCache makes the code patches alone, in a prepared cache: for a patch added since.
