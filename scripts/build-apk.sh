@@ -116,6 +116,12 @@ if [ -f build/gpu/host/bin/gpu-host ] && { [ -d build/gpu/bundle/reims-graphics.
     cp -R build/gpu/bundle-mac/reims-graphics.bundle "$O/assets/gpu-mac/"
     GPU_ASSETS="$GPU_ASSETS assets/gpu-mac"
   fi
+  # Native visionOS Metal bundle, where present.
+  if [ -d gpu/bundle-vision/reims-graphics.bundle ]; then
+    mkdir -p "$O/assets/gpu-vision"
+    cp -R gpu/bundle-vision/reims-graphics.bundle "$O/assets/gpu-vision/"
+    GPU_ASSETS="$GPU_ASSETS assets/gpu-vision"
+  fi
   (cd "$O" && zip -q -r base.apk lib/arm64-v8a/libgpuhost.so lib/arm64-v8a/libreims_vgpu.so \
     lib/arm64-v8a/libreims_vgpu_compile.so $GPU_ASSETS)
   # The Vulkan adapter works with the system driver even in builds without Mesa.

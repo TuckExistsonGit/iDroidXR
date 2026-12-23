@@ -42,6 +42,7 @@ final class Gpu {
     private static final String BUNDLE = "assets/gpu/reims-graphics.bundle/";
     private static final String WATCH_BUNDLE = "assets/gpu-watch/reims-graphics.bundle/";
     private static final String MAC_BUNDLE = "assets/gpu-mac/reims-graphics.bundle/";
+    private static final String VISION_BUNDLE = "assets/gpu-vision/reims-graphics.bundle/";
     /** The GPU's host, as the package carries it. */
     static final String HOST = "libgpuhost.so";
     static final String[] PROGRAMS = {HOST, "libreims_vgpu_compile.so", "libidroidrelay.so"};
@@ -216,7 +217,9 @@ final class Gpu {
             DriverPolicy policy = DriverPolicy.current(c, home);
             Device device = policy.device;
             File bundleDst = new File(home, "root/System/Library/Extensions/reims-graphics.bundle");
-            String bundleAsset = device == Device.WATCH ? WATCH_BUNDLE : device == Device.MAC ? MAC_BUNDLE : BUNDLE;
+            String bundleAsset = device == Device.WATCH ? WATCH_BUNDLE
+                    : device == Device.MAC ? MAC_BUNDLE
+                    : device == Device.VISION ? VISION_BUNDLE : BUNDLE;
             if (device.tvos()) {
                 if (!installTvBundle(c, new File(dir, "watch.bundle"), bundleDst)) return Collections.emptyList();
             } else if (!installBundle(c, bundleAsset, bundleDst)) {

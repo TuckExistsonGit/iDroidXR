@@ -354,7 +354,7 @@ public final class SettingsActivity extends Activity {
         bar.addView(title);
         root.addView(bar);
 
-        if (getIntent() != null && getIntent().getBooleanExtra("pre_boot", false)) {
+        if (getIntent() != null && (getIntent().getBooleanExtra("pre_boot", false) || Intent.ACTION_MAIN.equals(getIntent().getAction()))) {
             android.widget.Button continueBtn = new android.widget.Button(this);
             continueBtn.setText("Continue Boot");
             continueBtn.setAllCaps(false);
