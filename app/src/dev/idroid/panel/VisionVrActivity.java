@@ -35,12 +35,24 @@ public final class VisionVrActivity extends Activity {
     private boolean statusHidden;
 
     private final Runnable frameWatch = new Runnable() {
+        private int noFrameCount = 0;
+        private static final int NO_FRAME_TIMEOUT = 30;  // 30 * 500ms = 15s until fallback
+
         @Override
         public void run() {
             if (isFinishing() || isDestroyed() || statusHidden || statusView == null) return;
             if (DisplayLink.frames() > 0 || (panel != null && panel.showsIos())) {
                 statusHidden = true;
                 statusView.setVisibility(View.GONE);
+                noFrameCount = 0;  // reset timeout on success
+                return;
+            }
+            noFrameCount++;
+            if (noFrameCount >= NO_FRAME_TIMEOUT) {
+                // No frames received after timeout: show "visionOS Didnt start" fallback
+                statusHidden = true;
+                statusView.setText("visionOS Didnt start");
+                statusView.setVisibility(View.VISIBLE);
                 return;
             }
             mainHandler.postDelayed(this, 500);
