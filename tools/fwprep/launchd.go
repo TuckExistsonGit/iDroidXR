@@ -19,7 +19,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v38\n"
+const launchdPruneVersion = "p1-2-v39\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -458,6 +458,15 @@ var launchdStartupLabels = map[string]bool{
 	"com.apple.mobiletimerd": true,
 }
 
+// Programs removed by executable path regardless of launchd label.
+// Covers Apple Vision Pro daemons whose hardware (MSG watchdog, H13 ISP camera,
+// bora reality coprocessor) is absent on Quest/Android and crash-loop at boot.
+var launchdDisabledPrograms = map[string]bool{
+	"/usr/libexec/polarisd": true,
+	"/System/Library/PrivateFrameworks/RealityCamera.framework/realitycamerad": true,
+	"/usr/libexec/realitycoprocessorloaderd": true,
+}
+
 // Core system daemons whose launchd.plist definitions stay completely untouched (eager
 // RunAtLoad/KeepAlive/LaunchEvents preserved). Includes hardware-adjacent daemons whose
 // clients spin-loop or stall backboardd if disabled or deferred.
@@ -794,7 +803,8 @@ func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex, tv bool) {
 			if launchdCoreKeepLabels[label] || launchdEagerLabels[label] || (watch && watchKeepLabels[label]) || (tv && (label == "com.apple.PineBoard" || label == "com.apple.BreadBoard")) {
 				continue
 			}
-			if disabled[label] || (!watch && !appCryptex && strings.HasPrefix(jobProgram(job), appCryptexPrefix)) {
+			prog := jobProgram(job)
+			if disabled[label] || launchdDisabledPrograms[prog] || (!watch && !appCryptex && strings.HasPrefix(prog, appCryptexPrefix)) {
 				delete(lds, key)
 				continue
 			}
