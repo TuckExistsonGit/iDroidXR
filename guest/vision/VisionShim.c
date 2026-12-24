@@ -295,8 +295,13 @@ static void lookup_xpc_service(const void* conn, char out[IDROID_XPC_NAME_CAP]) 
   pthread_mutex_unlock(&g_xpc_lock);
 }
 
+// Declared via __asm because iPhoneOS SDK headers mark xpc_connection_create_mach_service unavailable.
+extern xpc_connection_t idroid_xpc_conn_create_mach_service(
+    const char* name, dispatch_queue_t targetq, uint64_t flags)
+    __asm("_xpc_connection_create_mach_service");
+
 static xpc_connection_t wrap_conn_create_mach(const char* name, dispatch_queue_t targetq, uint64_t flags) {
-  xpc_connection_t conn = xpc_connection_create_mach_service(name, targetq, flags);
+  xpc_connection_t conn = idroid_xpc_conn_create_mach_service(name, targetq, flags);
   if (is_backboardd()) {
     record_xpc_service((const void*)conn, name);
     int n = __sync_fetch_and_add(&g_xpc_create_logs, 1);
@@ -310,7 +315,7 @@ static xpc_connection_t wrap_conn_create_mach(const char* name, dispatch_queue_t
   }
   return conn;
 }
-IDROID_INTERPOSE(wrap_conn_create_mach, xpc_connection_create_mach_service);
+IDROID_INTERPOSE(wrap_conn_create_mach, idroid_xpc_conn_create_mach_service);
 
 static xpc_object_t wrap_conn_send_sync(xpc_connection_t conn, xpc_object_t message) {
   if (!conn || !is_dict(message)) {
