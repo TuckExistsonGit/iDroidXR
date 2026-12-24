@@ -138,27 +138,55 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  vision-shim-kept:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      hit: ${{ steps.kept.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: key
+        run: |
+          INPUTS=$(git ls-files -s -- guest/vision scripts/build-vision.sh)
+          [ -n "$INPUTS" ]
+          echo "key=vision-shim-$(printf '%s\n' "$INPUTS" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v6
+        id: kept
+        with:
+          path: build/vision-shim
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+
   vision-shim:
+    needs: vision-shim-kept
+    if: needs.vision-shim-kept.outputs.hit != 'true'
     runs-on: macos-15
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - name: Build idroid-vision.dylib
         run: scripts/build-vision.sh
+      - name: Stage
+        run: |
+          mkdir -p build/vision-shim
+          cp build/guest-installer/idroid-vision.dylib build/vision-shim/idroid-vision.dylib
+          ls -l build/vision-shim
       - uses: actions/upload-artifact@v7
         with:
           name: vision-shim
-          path: build/guest-installer/idroid-vision.dylib
+          path: build/vision-shim/
           retention-days: 1
           if-no-files-found: error
 
   build:
-    needs: [ios-kept, ios, vision-shim]
-    # ios skipped is the kept parts found; without this a skipped need skips this.
+    needs: [ios-kept, ios, vision-shim-kept, vision-shim]
+    # ios / vision-shim skipped is the kept parts found; without this a skipped need skips this.
     if: >-
       !cancelled() && needs.ios-kept.result == 'success'
       && (needs.ios.result == 'success' || needs.ios.result == 'skipped')
-      && needs.vision-shim.result == 'success'
+      && needs.vision-shim-kept.result == 'success'
+      && (needs.vision-shim.result == 'success' || needs.vision-shim.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
@@ -282,10 +310,26 @@ jobs:
         run: |
           tar -xf build/ios/ios.tar -C build
           tar -tf build/ios/ios.tar | cut -d/ -f1-3 | sort -u
+      - uses: actions/cache/restore@v6
+        id: vision-kept
+        with:
+          path: build/vision-shim
+          key: ${{ needs.vision-shim-kept.outputs.key }}
       - uses: actions/download-artifact@v8
+        if: steps.vision-kept.outputs.cache-hit != 'true'
         with:
           name: vision-shim
-          path: build/guest-installer
+          path: build/vision-shim
+      - uses: actions/cache/save@v6
+        if: steps.vision-kept.outputs.cache-hit != 'true'
+        with:
+          path: build/vision-shim
+          key: ${{ needs.vision-shim-kept.outputs.key }}
+      - name: Vision shim (from vision-shim)
+        run: |
+          mkdir -p build/guest-installer
+          cp build/vision-shim/idroid-vision.dylib build/guest-installer/idroid-vision.dylib
+          ls -l build/guest-installer/idroid-vision.dylib
 
       - name: GPU library
         if: steps.gpu-dist.outputs.cache-hit != 'true'
