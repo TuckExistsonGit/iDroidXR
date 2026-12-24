@@ -18,7 +18,6 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.File;
@@ -33,7 +32,6 @@ import java.nio.charset.StandardCharsets;
  */
 public final class VisionVrActivity extends Activity {
     private static final String TAG = "iDroid-VR";
-    private static final String LOG_DIR = "/sdcard/android/data/dev.idroid.panel/";
     private static final int TIMEOUT_SECONDS = 180; // 3 minutes
     private static final int POLL_INTERVAL_MS = 500;
     private static final int TIMEOUT_POLLS = TIMEOUT_SECONDS * 1000 / POLL_INTERVAL_MS;
@@ -49,13 +47,12 @@ public final class VisionVrActivity extends Activity {
     private boolean statusHidden;
     private boolean errorShown;
     private int pollCount;
-    private long bootStartTime;
 
     private final Runnable frameWatch = new Runnable() {
         @Override
         public void run() {
             if (isFinishing() || isDestroyed() || statusHidden || errorShown || statusView == null) return;
-            if (DisplayLink.frames() > 0 || (panel != null && panel.showsIos())) {
+            if (DisplayLink.frames() > 0) {
                 statusHidden = true;
                 statusView.setVisibility(View.GONE);
                 if (errorOverlay != null) errorOverlay.setVisibility(View.GONE);
@@ -95,6 +92,7 @@ public final class VisionVrActivity extends Activity {
         // PanelView registers itself as a SurfaceHolder.Callback in its constructor and
         // manages DisplayLink.surface(...) attach/detach under its own drawLock.
         panel = new PanelView(this);
+        panel.setKeepSplashUntilFrame(true);
         link = new PanelLink(panel, this, gamepad);
         panel.setLink(link);
         rootLayout.addView(panel, new FrameLayout.LayoutParams(
@@ -117,7 +115,6 @@ public final class VisionVrActivity extends Activity {
                 Gravity.CENTER));
 
         setContentView(rootLayout);
-        bootStartTime = System.currentTimeMillis();
         Log.i(TAG, "VisionVrActivity created for " + Device.current(this).model + " (" + xrLine + ")");
     }
 
@@ -228,7 +225,7 @@ public final class VisionVrActivity extends Activity {
         if (statusView != null) statusView.setVisibility(View.GONE);
 
         Context ctx = this;
-        File ikernelLog = new File(Kernel.home(ctx), "ikernel.log");
+        File ikernelLog = resolveLogFile(ctx, "ikernel.log");
         String logSnippet = readLastLines(ikernelLog, 20);
 
         errorOverlay = new LinearLayout(ctx);
@@ -265,13 +262,16 @@ public final class VisionVrActivity extends Activity {
         btnContinue.setText("Continue");
         btnContinue.setOnClickListener(v -> {
             errorOverlay.setVisibility(View.GONE);
-            errorShown = false; // allow retry / continuing
+            errorShown = false;
+            pollCount = 0;
+            mainHandler.removeCallbacks(frameWatch);
+            mainHandler.postDelayed(frameWatch, POLL_INTERVAL_MS);
         });
 
         Button btnGpuLog = new Button(ctx);
         btnGpuLog.setText("View gpu-host.log");
         btnGpuLog.setOnClickListener(v -> {
-            File gpuLog = new File(Kernel.home(ctx), "gpu-host.log");
+            File gpuLog = resolveLogFile(ctx, "gpu-host.log");
             String gpuSnippet = readLastLines(gpuLog, 30);
             logView.setText(gpuSnippet);
             titleView.setText("gpu-host.log:\n" + gpuLog.getAbsolutePath());
@@ -297,6 +297,13 @@ public final class VisionVrActivity extends Activity {
         rootLayout.addView(errorOverlay, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
+    }
+
+    private File resolveLogFile(Context ctx, String name) {
+        File home = Kernel.home(ctx);
+        File ext = Kernel.externalLog(ctx, home, name);
+        if (ext.exists() && ext.isFile() && ext.canRead()) return ext;
+        return new File(home, name);
     }
 
     private String readLastLines(File file, int maxLines) {

@@ -1452,14 +1452,9 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env,
     g_rate_set = 0;  // a new layer has no rate yet
   }
   g_timeline.count = 0;
-  if (g_layer) {
-    g_has_surface = 1;
-  } else {
-    g_has_surface = 0;
+  g_has_surface = (surface != NULL);
+  if (surface && !g_layer) {
     LOGE("display link: setSurface FAILED - g_layer is NULL, no surface to render to");
-    // Surface/layer setup failed: gpu-host will have nothing to render to (0 passes).
-    // Fall through: the frameWatch in VisionVrActivity will see frames==0 and
-    // eventually fall back to the "visionOS Didnt start" UI.
   }
   LOGI("display link: setSurface surface=%d parent=%d new_parent=%d owned=%d layer=%d",
        surface != NULL, parent != NULL, new_parent != NULL, new_owned, g_layer != NULL);

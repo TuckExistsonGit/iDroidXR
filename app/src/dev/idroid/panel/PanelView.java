@@ -298,6 +298,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     private final BootAnimation animation = new BootAnimation();
     private boolean bootShown;  // guarded by lock; once per iOS boot, even across panel loss
+    private volatile boolean keepSplashUntilFrame;  // keep boot splash until DisplayLink delivers a frame
     private long downSince = SystemClock.uptimeMillis();  // guarded by lock; when iOS was last seen missing
     private long splashStart;          // guarded by lock; when the animation began, 0 while it is not shown
     private long splashFade;           // guarded by lock; when it began to fade into the picture, or 0
@@ -435,6 +436,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         status = "";
         statusDetail = "";
         draw();
+    }
+
+    void setKeepSplashUntilFrame(boolean keep) {
+        keepSplashUntilFrame = keep;
+        post(this::keepMoving);
     }
 
     void setLink(PanelLink link) {
@@ -1385,7 +1391,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         synchronized (lock) {
             long now = SystemClock.uptimeMillis();
             boolean up = up(now);
-            moving = (surfaceReady || externalHolder != null) && (splashStart == 0 ? !up && !bootShown
+            boolean waitFrame = keepSplashUntilFrame && DisplayLink.frames() == 0 && !failed;
+            moving = (surfaceReady || externalHolder != null) && (splashStart == 0 ? (!up && !bootShown) || waitFrame
                     : splashFade != 0 || up || now - splashStart < (long) (BootAnimation.INTRO * 1000));
         }
         if (moving && !ticking) {
@@ -1404,7 +1411,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      * the animation's state moved on to then. Holds lock.
      */
     private float iosShown(long now) {
-        if (!up(now)) {
+        boolean waitFrame = keepSplashUntilFrame && DisplayLink.frames() == 0 && !failed;
+        if (!up(now) || waitFrame) {
             splashFade = 0;
             if (!bootShown && splashStart == 0 && now - downSince >= SPLASH_AFTER_MS) splashStart = now;
         } else if (splashStart != 0) {
@@ -1414,7 +1422,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
         // The panel disappears several seconds before launchd finishes Power Off.
         // Replaying the intro here makes the shutdown look like another boot.
-        if (!mac && !watch && splashStart == 0 && up(now)) bootShown = true;
+        if (!mac && !watch && !waitFrame && splashStart == 0 && up(now)) bootShown = true;
         return shown(now);
     }
 
