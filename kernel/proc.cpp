@@ -621,10 +621,23 @@ int guest_env(const char* gpath, const char** out) {
     std::string_view p(gpath);
     if (p.ends_with("/backboardd") || p.ends_with("/polarisd") ||
         p.ends_with("/realitycamerad") || p.ends_with("/realitycoprocessorloaderd")) {
+      bool has_insert = false;
       for (int i = 0; i < n; ++i)
-        if (std::string_view(out[i]).starts_with("DYLD_INSERT_LIBRARIES=")) return n;
+        if (std::string_view(out[i]).starts_with("DYLD_INSERT_LIBRARIES=")) {
+          has_insert = true;
+          break;
+        }
       char host[path::kMax];
-      if (path::resolve("/usr/libexec/idroid-vision.dylib", true, host) == 0 && access(host, R_OK) == 0) {
+      int r = has_insert || n >= 19 ? 0 : path::resolve("/usr/libexec/idroid-vision.dylib", true, host);
+      if (has_insert) {
+        logf("ikernel: idroid-vision skipped for %s (DYLD_INSERT_LIBRARIES already set)", gpath);
+      } else if (n >= 19) {
+        logf("ikernel: idroid-vision skipped for %s (guest_env full: n=%d)", gpath, n);
+      } else if (r != 0) {
+        logf("ikernel: idroid-vision skipped for %s (resolve failed: errno=%d)", gpath, r);
+      } else if (access(host, R_OK) != 0) {
+        logf("ikernel: idroid-vision skipped for %s (access %s failed: errno=%d)", gpath, host, errno);
+      } else {
         out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-vision.dylib";
         logf("ikernel: idroid-vision injected into %s", gpath);
       }
