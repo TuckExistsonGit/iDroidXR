@@ -25,12 +25,6 @@ xcrun -sdk iphoneos clang -arch arm64e -miphoneos-version-min=27.0 -Os -fobjc-ar
   guest/maps/MapSnapshot.m -o "$O/idroid-map-snapshot.dylib"
 codesign -f -s - "$O/idroid-map-snapshot.dylib"
 
-# visionOS XPC OS_xpc_null guard and absent hardware daemon shim.
-xcrun -sdk iphoneos clang -arch arm64e -miphoneos-version-min=17.0 -Os -Wall -Werror \
-  -dynamiclib -install_name /usr/libexec/idroid-vision.dylib \
-  guest/vision/VisionShim.c -o "$O/idroid-vision.dylib"
-codesign -f -s - "$O/idroid-vision.dylib"
-
 app="$O/share/Payload/Install.app"
 ext="$app/PlugIns/Share.appex"
 mkdir -p "$ext"

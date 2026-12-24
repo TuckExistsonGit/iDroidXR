@@ -67,7 +67,7 @@ jobs:
       # key as a changed one is. Not scripts/gpu-sources.sh: a change to it changes no source.
       - id: key
         run: |
-          INPUTS=$(git ls-files -s -- guest site/idroid-logo.svg scripts/build-camera.sh scripts/build-airplay.sh \
+          INPUTS=$(git ls-files -s -- guest ':(exclude)guest/vision' site/idroid-logo.svg scripts/build-camera.sh scripts/build-airplay.sh \
             scripts/build-audio.sh scripts/build-gamepad.sh scripts/build-installer.sh scripts/build-dns.sh \
             scripts/build-location.sh \
             scripts/test-ftvc.sh tests/host/FtvcEncoderTest.m tests/host/ftvctimingtest.c \
@@ -138,12 +138,27 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  vision-shim:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build idroid-vision.dylib
+        run: scripts/build-vision.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vision-shim
+          path: build/guest-installer/idroid-vision.dylib
+          retention-days: 1
+          if-no-files-found: error
+
   build:
-    needs: [ios-kept, ios]
+    needs: [ios-kept, ios, vision-shim]
     # ios skipped is the kept parts found; without this a skipped need skips this.
     if: >-
       !cancelled() && needs.ios-kept.result == 'success'
       && (needs.ios.result == 'success' || needs.ios.result == 'skipped')
+      && needs.vision-shim.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     outputs:
@@ -267,6 +282,10 @@ jobs:
         run: |
           tar -xf build/ios/ios.tar -C build
           tar -tf build/ios/ios.tar | cut -d/ -f1-3 | sort -u
+      - uses: actions/download-artifact@v8
+        with:
+          name: vision-shim
+          path: build/guest-installer
 
       - name: GPU library
         if: steps.gpu-dist.outputs.cache-hit != 'true'
