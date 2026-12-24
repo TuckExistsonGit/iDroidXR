@@ -624,8 +624,10 @@ int guest_env(const char* gpath, const char** out) {
       for (int i = 0; i < n; ++i)
         if (std::string_view(out[i]).starts_with("DYLD_INSERT_LIBRARIES=")) return n;
       char host[path::kMax];
-      if (path::resolve("/usr/libexec/idroid-vision.dylib", true, host) == 0 && access(host, R_OK) == 0)
+      if (path::resolve("/usr/libexec/idroid-vision.dylib", true, host) == 0 && access(host, R_OK) == 0) {
         out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-vision.dylib";
+        logf("ikernel: idroid-vision injected into %s", gpath);
+      }
     }
   }
   // Leave explicit developer overrides alone, including those used for tracing.
