@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <pthread.h>
 #include <unistd.h>
 #include <xpc/xpc.h>
 
@@ -236,12 +237,106 @@ static xpc_connection_t wrap_dict_get_remote_connection(xpc_object_t xdict) {
 }
 IDROID_INTERPOSE(wrap_dict_get_remote_connection, xpc_dictionary_get_remote_connection);
 
+#define IDROID_XPC_MAP_CAP 128
+#define IDROID_XPC_NAME_CAP 96
+#define IDROID_XPC_CREATE_LOG_CAP 128
+#define IDROID_XPC_SYNC_LOG_CAP 256
+
+struct idroid_xpc_entry {
+  const void* conn;
+  char name[IDROID_XPC_NAME_CAP];
+};
+
+static pthread_mutex_t g_xpc_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct idroid_xpc_entry g_xpc_map[IDROID_XPC_MAP_CAP];
+static size_t g_xpc_next = 0;
+static int g_xpc_create_logs = 0;
+static int g_xpc_sync_logs = 0;
+
+static void log_hex64(uint64_t val) {
+  static const char hex[] = "0123456789abcdef";
+  char buf[18];
+  buf[0] = '0';
+  buf[1] = 'x';
+  for (int i = 0; i < 16; ++i) {
+    buf[2 + i] = hex[(val >> ((15 - i) * 4)) & 0xf];
+  }
+  (void)write(STDERR_FILENO, buf, sizeof(buf));
+}
+
+static bool is_backboardd(void) {
+  const char* prog = getprogname();
+  return prog != NULL && strcmp(prog, "backboardd") == 0;
+}
+
+static void record_xpc_service(const void* conn, const char* name) {
+  if (!conn || !name) return;
+  pthread_mutex_lock(&g_xpc_lock);
+  size_t slot = g_xpc_next % IDROID_XPC_MAP_CAP;
+  g_xpc_next++;
+  g_xpc_map[slot].conn = conn;
+  size_t n = strlen(name);
+  if (n >= IDROID_XPC_NAME_CAP) n = IDROID_XPC_NAME_CAP - 1;
+  memcpy(g_xpc_map[slot].name, name, n);
+  g_xpc_map[slot].name[n] = '\0';
+  pthread_mutex_unlock(&g_xpc_lock);
+}
+
+static void lookup_xpc_service(const void* conn, char out[IDROID_XPC_NAME_CAP]) {
+  out[0] = '\0';
+  if (!conn) return;
+  pthread_mutex_lock(&g_xpc_lock);
+  for (size_t i = 0; i < IDROID_XPC_MAP_CAP; ++i) {
+    if (g_xpc_map[i].conn == conn) {
+      memcpy(out, g_xpc_map[i].name, IDROID_XPC_NAME_CAP);
+      break;
+    }
+  }
+  pthread_mutex_unlock(&g_xpc_lock);
+}
+
+static xpc_connection_t wrap_conn_create_mach(const char* name, dispatch_queue_t targetq, uint64_t flags) {
+  xpc_connection_t conn = xpc_connection_create_mach_service(name, targetq, flags);
+  if (is_backboardd()) {
+    record_xpc_service((const void*)conn, name);
+    int n = __sync_fetch_and_add(&g_xpc_create_logs, 1);
+    if (n < IDROID_XPC_CREATE_LOG_CAP) {
+      log_str("idroid-vision: backboardd: mach_service name=");
+      log_str(name ? name : "NULL");
+      log_str(" flags=");
+      log_hex64(flags);
+      log_str(conn ? "\n" : " (NULL conn)\n");
+    }
+  }
+  return conn;
+}
+IDROID_INTERPOSE(wrap_conn_create_mach, xpc_connection_create_mach_service);
+
 static xpc_object_t wrap_conn_send_sync(xpc_connection_t conn, xpc_object_t message) {
   if (!conn || !is_dict(message)) {
     log_xpc_null("xpc_connection_send_message_with_reply_sync", NULL, message);
     return xpc_dictionary_create(NULL, NULL, 0);
   }
-  return xpc_connection_send_message_with_reply_sync(conn, message);
+  bool trace = false;
+  char svc[IDROID_XPC_NAME_CAP];
+  svc[0] = '\0';
+  if (is_backboardd()) {
+    int n = __sync_fetch_and_add(&g_xpc_sync_logs, 1);
+    if (n < IDROID_XPC_SYNC_LOG_CAP) {
+      trace = true;
+      lookup_xpc_service((const void*)conn, svc);
+      log_str("idroid-vision: backboardd: send_sync enter -> ");
+      log_str(svc[0] ? svc : "<unknown>");
+      log_str("\n");
+    }
+  }
+  xpc_object_t reply = xpc_connection_send_message_with_reply_sync(conn, message);
+  if (trace) {
+    log_str("idroid-vision: backboardd: send_sync exit <- ");
+    log_str(svc[0] ? svc : "<unknown>");
+    log_str(reply ? "\n" : " (NULL reply)\n");
+  }
+  return reply;
 }
 IDROID_INTERPOSE(wrap_conn_send_sync, xpc_connection_send_message_with_reply_sync);
 
