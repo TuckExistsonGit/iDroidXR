@@ -32,7 +32,7 @@ import java.nio.charset.StandardCharsets;
  */
 public final class VisionVrActivity extends Activity {
     private static final String TAG = "iDroid-VR";
-    private static final int TIMEOUT_SECONDS = 180; // 3 minutes
+    private static final int TIMEOUT_SECONDS = 62; // 1 minute 2 seconds (past 60s passes log)
     private static final int POLL_INTERVAL_MS = 500;
     private static final int TIMEOUT_POLLS = TIMEOUT_SECONDS * 1000 / POLL_INTERVAL_MS;
 
