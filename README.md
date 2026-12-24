@@ -29,6 +29,30 @@ Apple's other systems are built on the same kernel, so iDroid runs them too: see
 > **Work in progress.** Expect rough edges and missing features. iDroid contains no Apple
 > software: the app downloads the firmware directly from Apple's servers onto your device.
 
+## iDroidXR: visionOS on Meta Quest 3S
+
+This repository is **iDroidXR**, a work-in-progress port of iDroid to run **visionOS** on the
+**Meta Quest 3S**. It builds on iDroid's approach: `ikernel` stands in for XNU, and Metal runs on
+the headset's GPU through Vulkan. Everything below this section describes upstream iDroid and
+still applies unless noted.
+
+**Status: early bring-up.** visionOS does not reach a usable screen yet. Current work is getting
+`backboardd` (the display and input server) through boot.
+
+What exists so far:
+
+- **Vision shim** (`guest/vision/VisionShim.c`), built in CI as `idroid-vision.dylib` and injected
+  by `ikernel` into visionOS (RealityDevice) roots. It guards libxpc calls against `OS_xpc_null`
+  objects that otherwise trap `backboardd`, idles hardware daemons the Quest 3S does not have
+  (`polarisd`, `realitycamerad`, `realitycoprocessorloaderd`) instead of letting them crash-loop,
+  and traces `backboardd`'s Mach services and XPC calls.
+- **Boot tweaks for the headset** in `fwprep`/panel: the PACGA probe is skipped and low-memory
+  guards apply during the boot job.
+
+Known gaps: no visionOS entry in the app's system picker or in the table below, no head
+tracking, passthrough cameras or hand input yet, and no confirmed visionOS screen on the
+device.
+
 ## Demo
 
 <p align="center">
