@@ -252,6 +252,13 @@ else
   echo "build-apk.sh: no build/guest-installer/idroid-mac-input"
 fi
 (cd "$O" && zip -q -r base.apk assets/daemons-mac)
+mkdir -p "$O/assets/daemons-vision"
+if [ -f build/guest-installer/idroid-vision.dylib ]; then
+  cp build/guest-installer/idroid-vision.dylib "$O/assets/daemons-vision/"
+else
+  echo "build-apk.sh: no build/guest-installer/idroid-vision.dylib"
+fi
+(cd "$O" && zip -q -r base.apk assets/daemons-vision)
 if [ -d build/guest-installer/share ]; then
   mkdir -p "$O/assets/share"
   cp -R build/guest-installer/share/Payload "$O/assets/share/"

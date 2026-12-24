@@ -616,6 +616,18 @@ int guest_env(const char* gpath, const char** out) {
   // a _JAVA_OPTIONS of the program's own comes first and is the one used.
   if (vm::guest_hi() < (uint64_t{1} << 43))
     out[n++] = "_JAVA_OPTIONS=-XX:+IgnoreUnrecognizedVMOptions -XX:-UseZGC";
+  // Guard backboardd against OS_xpc_null traps and idle absent hardware daemons on visionOS.
+  if (identity::vision()) {
+    std::string_view p(gpath);
+    if (p.ends_with("/backboardd") || p.ends_with("/polarisd") ||
+        p.ends_with("/realitycamerad") || p.ends_with("/realitycoprocessorloaderd")) {
+      for (int i = 0; i < n; ++i)
+        if (std::string_view(out[i]).starts_with("DYLD_INSERT_LIBRARIES=")) return n;
+      char host[path::kMax];
+      if (path::resolve("/usr/libexec/idroid-vision.dylib", true, host) == 0 && access(host, R_OK) == 0)
+        out[n++] = "DYLD_INSERT_LIBRARIES=/usr/libexec/idroid-vision.dylib";
+    }
+  }
   // Leave explicit developer overrides alone, including those used for tracing.
   if (identity::phone() && panel::motion_client(gpath)) {
     for (int i = 0; i < n; ++i)

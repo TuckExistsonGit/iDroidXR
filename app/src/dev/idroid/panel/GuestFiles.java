@@ -56,6 +56,12 @@ final class GuestFiles {
             registry(c, root);
             return;
         }
+        if (device == Device.VISION) {
+            copyCached(c, "assets/daemons-vision/", new File(root, "usr/libexec"));
+            daemonJobs(c, root, false, null);
+            registry(c, root);
+            return;
+        }
         if (device.tvos()) {
             // Interrupted boots can otherwise send PreBoard into hardware recovery.
             new File(root, "private/var/mobile/Library/Caches/com.apple.PreBoard/BootCount").delete();
