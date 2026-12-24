@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <unistd.h>
 #include <xpc/xpc.h>
@@ -30,10 +31,22 @@
 #define IDROID_INTERPOSE(_replacement, _replacee)
 #endif
 
+#define IDROID_VISION_LOG_PATH "/private/var/log/idroid-vision.log"
+
+static void write_raw(const char* s, size_t len) {
+  if (!s || !len) return;
+  (void)write(STDERR_FILENO, s, len);
+  int fd = open(IDROID_VISION_LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0644);
+  if (fd >= 0) {
+    (void)write(fd, s, len);
+    (void)close(fd);
+  }
+}
+
 static void log_str(const char* s) {
   if (!s) return;
   size_t len = strlen(s);
-  if (len) (void)write(STDERR_FILENO, s, len);
+  if (len) write_raw(s, len);
 }
 
 static int g_null_logs = 0;
@@ -261,7 +274,7 @@ static void log_hex64(uint64_t val) {
   for (int i = 0; i < 16; ++i) {
     buf[2 + i] = hex[(val >> ((15 - i) * 4)) & 0xf];
   }
-  (void)write(STDERR_FILENO, buf, sizeof(buf));
+  write_raw(buf, sizeof(buf));
 }
 
 static bool is_backboardd(void) {
