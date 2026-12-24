@@ -19,7 +19,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v40\n"
+const launchdPruneVersion = "p1-2-v42\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -462,8 +462,6 @@ var launchdStartupLabels = map[string]bool{
 // Covers Apple Vision Pro daemons whose hardware (MSG watchdog, H13 ISP camera,
 // bora reality coprocessor) is absent on Quest/Android and crash-loop at boot.
 var launchdDisabledPrograms = map[string]bool{
-	"/usr/libexec/polarisd": true,
-	"/System/Library/PrivateFrameworks/RealityCamera.framework/realitycamerad": true,
 	"/usr/libexec/realitycoprocessorloaderd": true,
 	"/System/Library/PrivateFrameworks/CVCalibration.framework/Daemon/cvcalibrationd": true,
 }
