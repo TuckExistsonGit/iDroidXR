@@ -129,22 +129,7 @@ final class FirmwareInstall {
                 fos.getFD().sync();
             } catch (IOException ignored) {}
             b.redirectError(ProcessBuilder.Redirect.appendTo(fwprepLog));
-            // On 8 GB headsets (e.g. Quest 3S) and similar devices, keep fwprep's Go heap,
-            // worker count, and concurrent I/O bounded so Horizon OS doesn't freeze/watchdog-reboot.
-            android.app.ActivityManager am = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
-            if (am != null) {
-                android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
-                am.getMemoryInfo(mi);
-                if (mi.totalMem > 0 && mi.totalMem <= 10L * 1024L * 1024L * 1024L) {
-                    java.util.Map<String, String> env = b.environment();
-                    env.put("GOMAXPROCS", "1");
-                    env.put("GOMEMLIMIT", "256MiB");
-                    env.put("GOGC", "40");
-                    env.put("FWPREP_WORKERS", "1");
-                    env.put("FWPREP_LOW_PRIO", "1");
-                    env.put("FWPREP_SKIP_PACGA", "1");
-                }
-            }
+            applyLowRamEnv(context, b);
             if (fd != null) {
                 try { Os.lseek(fd.getFileDescriptor(), 0, OsConstants.SEEK_SET); }
                 catch (android.system.ErrnoException e) { throw new IOException("Select a local, seekable IPSW file", e); }
@@ -272,5 +257,23 @@ final class FirmwareInstall {
             if (all != null) for (File c : all) deleteTree(c);
         }
         return f.delete() || !f.exists();
+    }
+
+    // On 8 GB headsets (e.g. Quest 3S) and similar devices, keep fwprep's Go heap,
+    // worker count, and concurrent I/O bounded so Horizon OS doesn't freeze/watchdog-reboot.
+    static void applyLowRamEnv(Context context, ProcessBuilder b) {
+        android.app.ActivityManager am = (android.app.ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        if (am == null) return;
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        if (mi.totalMem > 0 && mi.totalMem <= 10L * 1024L * 1024L * 1024L) {
+            java.util.Map<String, String> env = b.environment();
+            env.put("GOMAXPROCS", "1");
+            env.put("GOMEMLIMIT", "256MiB");
+            env.put("GOGC", "40");
+            env.put("FWPREP_WORKERS", "1");
+            env.put("FWPREP_LOW_PRIO", "1");
+            env.put("FWPREP_SKIP_PACGA", "1");
+        }
     }
 }

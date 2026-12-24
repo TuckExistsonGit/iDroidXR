@@ -490,10 +490,11 @@ final class GuestFiles {
                 command.add("-island-fill");
                 command.add(islandFill);
             }
-            Process p = new ProcessBuilder(command)
+            ProcessBuilder pb = new ProcessBuilder(command)
                     .redirectErrorStream(true)
-                    .redirectOutput(new File(root.getParentFile(), "fwprep-job.log"))
-                    .start();
+                    .redirectOutput(new File(root.getParentFile(), "fwprep-job.log"));
+            FirmwareInstall.applyLowRamEnv(c, pb);
+            Process p = pb.start();
             if (!BootWait.exited(p, 30)) p.destroy();
             else if (p.exitValue() == 0) return true;
             else Log.w(TAG, "fwprep job failed (files/fwprep-job.log)");

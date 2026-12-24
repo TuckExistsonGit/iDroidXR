@@ -1497,6 +1497,9 @@ var pacgaProbe = pacgaByCore
 const softPacgaVersion = "1\n"
 
 func refreshSoftPacga(root string, cores func() []coreCode) error {
+	if os.Getenv("FWPREP_SKIP_PACGA") == "1" {
+		return nil
+	}
 	dir := ""
 	for _, rel := range []string{
 		"System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld",
