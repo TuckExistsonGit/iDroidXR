@@ -12,8 +12,10 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <xpc/xpc.h>
 
@@ -31,12 +33,21 @@
 #define IDROID_INTERPOSE(_replacement, _replacee)
 #endif
 
+#define IDROID_VISION_LOG_DIR "/private/var/log"
 #define IDROID_VISION_LOG_PATH "/private/var/log/idroid-vision.log"
+#define IDROID_VISION_FALLBACK_LOG_PATH "/private/var/tmp/idroid-vision.log"
 
 static void write_raw(const char* s, size_t len) {
   if (!s || !len) return;
   (void)write(STDERR_FILENO, s, len);
   int fd = open(IDROID_VISION_LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0644);
+  if (fd < 0 && errno == ENOENT) {
+    (void)mkdir(IDROID_VISION_LOG_DIR, 0755);
+    fd = open(IDROID_VISION_LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0644);
+  }
+  if (fd < 0) {
+    fd = open(IDROID_VISION_FALLBACK_LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0644);
+  }
   if (fd >= 0) {
     (void)write(fd, s, len);
     (void)close(fd);
