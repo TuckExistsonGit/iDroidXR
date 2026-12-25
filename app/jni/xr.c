@@ -424,6 +424,8 @@ static uint32_t g_quad_width = 0;
 static uint32_t g_quad_height = 0;
 static XrTime g_last_predicted_time = 0;
 static int g_session_active = 0;
+/* Keep OpenXR probe-only until a real xrWaitFrame/xrBeginFrame/xrEndFrame loop exists. */
+static int g_enable_xr_session = 0;
 
 static int g_has_vulkan_enable = 0;
 static int g_has_vulkan_enable2 = 0;
@@ -668,6 +670,11 @@ void xr_store_frame(AHardwareBuffer* buffer, uint32_t width, uint32_t height, in
 int xr_create_vulkan_session(void* vk_instance, void* vk_physical_device, void* vk_device,
                              uint32_t queue_family_index, uint32_t queue_index) {
   pthread_mutex_lock(&g_xr_lock);
+  if (!g_enable_xr_session) {
+    LOGI("xrCreateSession disabled (probe-only mode: no frame loop yet)");
+    pthread_mutex_unlock(&g_xr_lock);
+    return 0;
+  }
   if (g_instance == XR_NULL_HANDLE || g_system_id == XR_NULL_SYSTEM_ID ||
       !g_has_vulkan_enable || !g_fn_create_session || !g_fn_create_ref_space) {
     pthread_mutex_unlock(&g_xr_lock);
@@ -889,7 +896,7 @@ Java_dev_idroid_panel_XrBridge_nativeStartProbe(JNIEnv* env, jclass clazz, jobje
     return JNI_FALSE;
   }
   if (g_instance != XR_NULL_HANDLE) {
-    g_session_active = 1;
+    g_session_active = (g_session != XR_NULL_HANDLE);
     pthread_mutex_unlock(&g_xr_lock);
     return JNI_TRUE;
   }
@@ -977,7 +984,9 @@ Java_dev_idroid_panel_XrBridge_nativeStartProbe(JNIEnv* env, jclass clazz, jobje
   resolve_instance_fns_locked();
   query_system_locked();
 
-  g_session_active = 1;
+  g_session_active = (g_session != XR_NULL_HANDLE);
+  LOGI("OpenXR probe complete (session_active=%d, enable_xr_session=%d)",
+       g_session_active, g_enable_xr_session);
   pthread_mutex_unlock(&g_xr_lock);
   return JNI_TRUE;
 }
@@ -1049,7 +1058,7 @@ Java_dev_idroid_panel_XrBridge_nativeGetHandJoints(JNIEnv* env, jclass clazz, ji
                                                    jfloatArray outJoints) {
   (void)clazz;
   const int stride = 8; /* px, py, pz, qx, qy, qz, qw, radius */
-  if (!outJoints || (*env)->GetArrayLength(env, outJoints) < XR_HAND_JOINT_COUNT_EXT * stride) {
+  if (!outJoints || (*env)->GetArrayLength(env, outJoints) < (jsize)(XR_HAND_JOINT_COUNT_EXT * stride)) {
     return JNI_FALSE;
   }
   XrHandJointLocationEXT joints[XR_HAND_JOINT_COUNT_EXT];
@@ -1059,7 +1068,7 @@ Java_dev_idroid_panel_XrBridge_nativeGetHandJoints(JNIEnv* env, jclass clazz, ji
   if (!ok) return JNI_FALSE;
 
   float buf[XR_HAND_JOINT_COUNT_EXT * 8];
-  for (int i = 0; i < XR_HAND_JOINT_COUNT_EXT; ++i) {
+  for (int i = 0; i < (int)XR_HAND_JOINT_COUNT_EXT; ++i) {
     float* dst = &buf[i * stride];
     dst[0] = joints[i].pose.position.x;
     dst[1] = joints[i].pose.position.y;

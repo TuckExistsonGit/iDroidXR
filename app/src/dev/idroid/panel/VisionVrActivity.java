@@ -47,12 +47,16 @@ public final class VisionVrActivity extends Activity {
     private boolean statusHidden;
     private boolean errorShown;
     private int pollCount;
+    private volatile long frameBaseline;
 
     private final Runnable frameWatch = new Runnable() {
         @Override
         public void run() {
             if (isFinishing() || isDestroyed() || statusHidden || errorShown || statusView == null) return;
-            if (DisplayLink.frames() > 0) {
+            long guestFrames = DisplayLink.frames() - frameBaseline;
+            if (guestFrames > 0) {
+                Log.i(TAG, "first guest DisplayLink frame received (delta=" + guestFrames
+                        + ", total=" + DisplayLink.frames() + ", polls=" + pollCount + ")");
                 statusHidden = true;
                 statusView.setVisibility(View.GONE);
                 if (errorOverlay != null) errorOverlay.setVisibility(View.GONE);
@@ -60,6 +64,8 @@ public final class VisionVrActivity extends Activity {
             }
             pollCount++;
             if (pollCount >= TIMEOUT_POLLS) {
+                Log.i(TAG, "boot timeout reached after " + TIMEOUT_SECONDS
+                        + "s with 0 new guest DisplayLink frames (total=" + DisplayLink.frames() + ")");
                 showErrorOverlay();
                 return;
             }
@@ -114,8 +120,10 @@ public final class VisionVrActivity extends Activity {
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER));
 
+        frameBaseline = DisplayLink.frames();
         setContentView(rootLayout);
-        Log.i(TAG, "VisionVrActivity created for " + Device.current(this).model + " (" + xrLine + ")");
+        Log.i(TAG, "VisionVrActivity created for " + Device.current(this).model
+                + " (" + xrLine + ", frameBaseline=" + frameBaseline + ")");
     }
 
     @Override
@@ -139,6 +147,7 @@ public final class VisionVrActivity extends Activity {
                     return;
                 }
                 Kernel.State state = Kernel.boot(app);
+                Log.i(TAG, "Kernel.boot state=" + state);
                 if (state != Kernel.State.RUNNING) {
                     BackgroundService.stop();
                     boolean gpu = state == Kernel.State.FAILED && Kernel.gpuRequired();

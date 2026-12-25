@@ -66,7 +66,7 @@
             <!-- A long press on the app's icon: the settings. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
-        <!-- VR entry point for visionOS (RealityDevice14,1) on Meta Quest / Android XR. -->
+        <!-- 2D panel entry point for visionOS (RealityDevice14,1) on Meta Quest / Android XR. -->
         <activity
             android:name=".VisionVrActivity"
             android:exported="true"
@@ -75,10 +75,8 @@
             android:excludeFromRecents="false"
             android:windowSoftInputMode="adjustNothing|stateHidden"
             android:configChanges="density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|mnc|mcc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|touchscreen">
-            <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
-                <category android:name="com.oculus.intent.category.VR" />
             </intent-filter>
         </activity>
         <!-- The settings, in a task of their own: opening them from the launcher's shortcut
