@@ -49,6 +49,12 @@ func prepareData(root, ikernel string, lockscreen bool, islandFill string) error
 	if err := os.Chmod(filepath.Join(v, "tmp"), 0o777|os.ModeSticky); err != nil {
 		return err
 	}
+	if err := os.MkdirAll(filepath.Join(root, "private/tmp"), 0o777); err != nil {
+		return err
+	}
+	if err := os.Chmod(filepath.Join(root, "private/tmp"), 0o777|os.ModeSticky); err != nil {
+		return err
+	}
 	if err := os.Chmod(filepath.Join(v, "keybags"), 0o700); err != nil {
 		return err
 	}
@@ -143,7 +149,7 @@ func prepareData(root, ikernel string, lockscreen bool, islandFill string) error
 	if err := ensureOwnJobs(root); err != nil {
 		return err
 	}
-	return disableDaemons(filepath.Join(v, "db/com.apple.xpc.launchd"), isWatch(root))
+	return disableDaemonsFor(filepath.Join(v, "db/com.apple.xpc.launchd"), isWatch(root), isVision(root))
 }
 
 const (
@@ -578,9 +584,17 @@ func makeDisk(root, ikernel string) error {
 // during boot. Labels the system has disabled itself are kept.
 func disableDaemons(dir string, watch bool) error { return disableDaemonsBut(dir, watch, nil) }
 
+func disableDaemonsFor(dir string, watch, vision bool) error {
+	return disableDaemonsButFor(dir, watch, vision, nil)
+}
+
 // disableDaemonsBut leaves enabled the jobs a package's IOKit service brings back
 // (iokitsvc.go, restoredJobs).
 func disableDaemonsBut(dir string, watch bool, restored map[string]bool) error {
+	return disableDaemonsButFor(dir, watch, false, restored)
+}
+
+func disableDaemonsButFor(dir string, watch, vision bool, restored map[string]bool) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -599,7 +613,7 @@ func disableDaemonsBut(dir string, watch bool, restored map[string]bool) error {
 	for _, label := range launchdReenabledLabels {
 		delete(disabled, label)
 	}
-	for _, label := range disabledLabels(watch) {
+	for _, label := range disabledLabelsFor(watch, vision) {
 		if restored[label] {
 			delete(disabled, label)
 			continue

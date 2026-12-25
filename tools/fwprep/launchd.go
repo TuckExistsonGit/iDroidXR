@@ -19,7 +19,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v42\n"
+const launchdPruneVersion = "p1-2-v43\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -471,6 +471,7 @@ var launchdDisabledPrograms = map[string]bool{
 // clients spin-loop or stall backboardd if disabled or deferred.
 var launchdCoreKeepLabels = map[string]bool{
 	"com.apple.SpringBoard":                    true,
+	"com.apple.SurfBoard":                      true,
 	"com.apple.backboardd":                     true,
 	"com.apple.runningboardd":                  true,
 	"com.apple.logd":                           true,
@@ -589,7 +590,7 @@ func launchdPruneStamp(root string) string {
 	if isTV(root) {
 		return strings.TrimSpace(launchdPruneVersion) + "-tv1\n"
 	}
-	if !isWatch(root) && !hasAppCryptex(root) {
+	if !isWatch(root) && !isVision(root) && !hasAppCryptex(root) {
 		return strings.TrimSuffix(launchdPruneVersion, "\n") + "-noapp\n"
 	}
 	return launchdPruneVersion
@@ -637,12 +638,14 @@ func pruneLaunchdCache(root string) error {
 		return fmt.Errorf("read .launchd.pruned: %w", stampErr)
 	}
 	watch := isWatch(root)
-	appCryptex := watch || hasAppCryptex(root)
+	vision := isVision(root)
+	likeWatch := watch || vision
+	appCryptex := likeWatch || hasAppCryptex(root)
 	wantStamp := launchdPruneStamp(root)
 	current := stampErr == nil && string(stamp) == wantStamp
 	if origErr == nil {
 		if current {
-			if jobs, ok := binaryLaunchdJobs(cachePath); ok && (watch || hasNativeJobs(jobs)) {
+			if jobs, ok := binaryLaunchdJobs(cachePath); ok && (likeWatch || hasNativeJobs(jobs)) {
 				return nil
 			}
 		}
@@ -655,7 +658,7 @@ func pruneLaunchdCache(root string) error {
 			return fmt.Errorf("unmarshal launchd.plist.orig: %w", err)
 		}
 		jobs, ok := doc["LaunchDaemons"].(map[string]any)
-		if !ok || (!watch && !hasNativeJobs(jobs)) {
+		if !ok || (!likeWatch && !hasNativeJobs(jobs)) {
 			return fmt.Errorf("launchd.plist.orig has no usable LaunchDaemons; restore the matching firmware's original and retry")
 		}
 	} else if os.IsNotExist(origErr) {
@@ -687,13 +690,13 @@ func pruneLaunchdCache(root string) error {
 	}
 
 	tv := isTV(root)
-	pruneLaunchdDocWith(doc, watch, appCryptex, tv)
-	if jobs, ok := doc["LaunchDaemons"].(map[string]any); origErr == nil && !watch && (!ok || !hasNativeJobs(jobs)) {
+	pruneLaunchdDocWithVision(doc, watch, vision, appCryptex, tv)
+	if jobs, ok := doc["LaunchDaemons"].(map[string]any); origErr == nil && !likeWatch && (!ok || !hasNativeJobs(jobs)) {
 		return fmt.Errorf("launchd.plist.orig has no usable LaunchDaemons after pruning; restore the matching firmware's original and retry")
 	}
 	// iDroid's own jobs go into the same write: a cache made again from .orig never stands
 	// without them, whatever happens after this. (They are built for the phone's system.)
-	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok && !watch && !tv {
+	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok && !watch && !vision && !tv {
 		ownJobs(root, lds)
 	}
 
@@ -704,7 +707,7 @@ func pruneLaunchdCache(root string) error {
 	if err := writeLaunchdCache(cachePath, out); err != nil {
 		return err
 	}
-	if !watch && !tv {
+	if !watch && !vision && !tv {
 		if st, err := os.Stat(cachePath); err == nil {
 			_ = writeFileAtomic(filepath.Join(xpcDir, ".launchd.own"), []byte(ownJobsStamp(root, st)))
 		}
@@ -768,29 +771,86 @@ func isTV(root string) bool { return productName(root) == "Apple TVOS" }
 // isMac says whether the root's firmware is macOS (SystemVersion.plist's ProductName).
 func isMac(root string) bool { return productName(root) == "macOS" }
 
-// disabledLabels are the labels disabled on the root's kind of device.
-func disabledLabels(watch bool) []string {
-	if !watch {
-		return launchdDisabledLabels
-	}
-	var out []string
-	for _, l := range launchdDisabledLabels {
-		if !watchOwnLabels[l] {
-			out = append(out, l)
-		}
-	}
-	out = append(out, watchDisabledLabels...)
-	return append(out, accountServiceLabels...)
+// isVision says whether the root's firmware is visionOS (SystemVersion.plist's ProductName).
+func isVision(root string) bool { return productName(root) == "xrOS" }
+
+// Disabled on visionOS only: absent Vision Pro camera/calibration/reality coprocessor
+// hardware daemons and background services that stall or crash-loop on Quest 3S.
+// Note: polarisd, cameracaptured, biometrickitd.oyster, and flickermodecontrolhost are
+// intentionally left out (polarisd is idled by VisionShim).
+var visionDisabledLabels = []string{
+	"com.apple.realitycoprocessorloaderd",
+	"com.apple.ve.cvcalibrationd",
+	"com.apple.cvcalibrationd",
+	"com.apple.cvcalibration_postfactoryfix",
+	"com.apple.realitycamerad",
+	"com.apple.realityenrolld",
+	"com.apple.applevisioncamerad",
+	"com.apple.personacamerad",
+	"com.apple.applecamerad",
+	"com.apple.appleh13camerad",
+	"com.apple.arkitd",
+	"com.apple.arkitd_objecttracking",
+	"com.apple.displaycompensationd",
+	"com.apple.aned",
+	"com.apple.biomesyncd",
+	"com.apple.preboardservice",
+	"com.apple.preboardservice_v2",
+	"com.apple.purplebuddy.budd",
+	"com.apple.healthlited",
+	"com.apple.homed",
+	"com.apple.spotlight.IndexAgent",
+	"com.apple.uarphidd",
+	"com.apple.makod",
+	"com.apple.chronod",
+	"com.apple.duetexpertd",
+	"com.apple.siriactionsd",
+	"com.apple.intelligenceflowd",
+	"com.apple.intelligencecontextd",
+	"com.apple.generativeexperiencesd",
+	"com.apple.ContextService",
+	"com.apple.soundanalysisd",
+	"com.apple.userexperiencemanagerd",
 }
 
-func pruneLaunchdDoc(doc map[string]any) { pruneLaunchdDocWith(doc, false, true, false) }
+// disabledLabels are the labels disabled on the root's kind of device.
+func disabledLabels(watch bool) []string { return disabledLabelsFor(watch, false) }
 
-func pruneLaunchdDocFor(doc map[string]any, watch bool) { pruneLaunchdDocWith(doc, watch, true, false) }
+// disabledLabelsFor returns the disabled label list for watchOS, visionOS, or iOS/tvOS roots.
+func disabledLabelsFor(watch, vision bool) []string {
+	if watch {
+		var out []string
+		for _, l := range launchdDisabledLabels {
+			if !watchOwnLabels[l] {
+				out = append(out, l)
+			}
+		}
+		out = append(out, watchDisabledLabels...)
+		return append(out, accountServiceLabels...)
+	}
+	if vision {
+		out := make([]string, 0, len(launchdDisabledLabels)+len(visionDisabledLabels))
+		out = append(out, launchdDisabledLabels...)
+		return append(out, visionDisabledLabels...)
+	}
+	return launchdDisabledLabels
+}
+
+func pruneLaunchdDoc(doc map[string]any) { pruneLaunchdDocWithVision(doc, false, false, true, false) }
+
+func pruneLaunchdDocFor(doc map[string]any, watch bool) {
+	pruneLaunchdDocWithVision(doc, watch, false, true, false)
+}
 
 func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex, tv bool) {
+	pruneLaunchdDocWithVision(doc, watch, false, appCryptex, tv)
+}
+
+func pruneLaunchdDocWithVision(doc map[string]any, watch, vision, appCryptex, tv bool) {
+	likeWatch := watch || vision
 	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok {
 		disabled := map[string]bool{}
-		for _, l := range disabledLabels(watch) {
+		for _, l := range disabledLabelsFor(watch, vision) {
 			disabled[l] = true
 		}
 		for key, rawJob := range lds {
@@ -799,22 +859,26 @@ func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex, tv bool) {
 				continue
 			}
 			label, _ := job["Label"].(string)
-			if launchdCoreKeepLabels[label] || launchdEagerLabels[label] || (watch && watchKeepLabels[label]) || (tv && (label == "com.apple.PineBoard" || label == "com.apple.BreadBoard")) {
+			if launchdCoreKeepLabels[label] || (watch && watchKeepLabels[label]) || (tv && (label == "com.apple.PineBoard" || label == "com.apple.BreadBoard")) {
 				continue
 			}
 			prog := jobProgram(job)
-			if disabled[label] || launchdDisabledPrograms[prog] || (!watch && !appCryptex && strings.HasPrefix(prog, appCryptexPrefix)) {
+			if disabled[label] || launchdDisabledPrograms[prog] || (!likeWatch && !appCryptex && strings.HasPrefix(prog, appCryptexPrefix)) {
 				delete(lds, key)
 				continue
 			}
+			// Keep eager labels after the disabled check so a disabled label is always removed.
+			if launchdEagerLabels[label] {
+				continue
+			}
 			// Keep MachServices (and all other attributes) so user-facing daemons start on demand.
-			if watch || !launchdStartupLabels[label] {
+			if likeWatch || !launchdStartupLabels[label] {
 				delete(job, "RunAtLoad")
 			}
 			delete(job, "KeepAlive")
 			// On iOS, weatherd relies on the firmware's XPC activity and background
 			// URL session events to wake before Weather opens.
-			if watch || label != "com.apple.weatherd" {
+			if likeWatch || label != "com.apple.weatherd" {
 				delete(job, "LaunchEvents")
 			}
 			// registry.go strips filesystems:e-apfs so usermanagerd boots on the single Data
@@ -879,7 +943,7 @@ func ownJobsStamp(root string, st os.FileInfo) string {
 // missing or differ (`fwprep data`, and `fwprep job`, which the app runs before each boot).
 // pruneLaunchdCache puts them in too when it makes the cache again from the firmware's.
 func ensureOwnJobs(root string) error {
-	if isWatch(root) || isTV(root) {
+	if isWatch(root) || isVision(root) || isTV(root) {
 		return nil // iDroid's daemons are built for the phone's system
 	}
 	xpcDir := filepath.Join(root, "System/Library/xpc")
@@ -1075,7 +1139,7 @@ func jobCmd(args []string) (result error) {
 	}
 	// Before what may fail and end this, too: the list of the daemons tweaks ask for is made
 	// of the tweaks there are now, and a boot must not go by the one of an earlier boot.
-	if err := syncTweakDaemons(*root, *packages && !isWatch(*root)); err != nil {
+	if err := syncTweakDaemons(*root, *packages && !isWatch(*root) && !isVision(*root)); err != nil {
 		fmt.Fprintf(os.Stderr, "fwprep: cannot list the daemons tweaks ask for: %v\n", err)
 	}
 	if !isWatch(*root) && *islandFill != "" {
@@ -1105,7 +1169,7 @@ func jobCmd(args []string) (result error) {
 		}
 	}
 	stageErr := stageSystemApps(*root)
-	jobErr := disableDaemonsBut(filepath.Join(*root, "private/var/db/com.apple.xpc.launchd"), isWatch(*root), restored)
+	jobErr := disableDaemonsButFor(filepath.Join(*root, "private/var/db/com.apple.xpc.launchd"), isWatch(*root), isVision(*root), restored)
 	if jobErr == nil {
 		jobErr = pruneLaunchdCache(*root)
 	}
