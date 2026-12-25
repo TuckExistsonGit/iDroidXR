@@ -4393,3 +4393,76 @@ func TestMacKeepsSuhelperd(t *testing.T) {
 		t.Fatal("com.apple.suhelperd must not be disabled: softwareupdated downloads through it")
 	}
 }
+
+func TestVisionLaunchdPrune(t *testing.T) {
+	root := t.TempDir()
+	sysDir := filepath.Join(root, "System/Library/CoreServices")
+	if err := os.MkdirAll(sysDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	sv, err := plist.Marshal(map[string]any{"ProductName": "xrOS"}, plist.XMLFormat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sysDir, "SystemVersion.plist"), sv, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !isVision(root) {
+		t.Fatal("isVision returned false for ProductName=xrOS")
+	}
+	if len(visionDisabledLabels) != 32 {
+		t.Fatalf("visionDisabledLabels has %d entries, want 32", len(visionDisabledLabels))
+	}
+
+	jobs := map[string]any{
+		"/System/Library/LaunchDaemons/com.apple.SurfBoard.plist": map[string]any{
+			"Label":     "com.apple.SurfBoard",
+			"RunAtLoad": true,
+			"KeepAlive": true,
+		},
+		"/System/Library/LaunchDaemons/com.apple.chronod.plist": map[string]any{
+			"Label":     "com.apple.chronod",
+			"RunAtLoad": true,
+		},
+		"/System/Library/LaunchDaemons/com.apple.realitycamerad.plist": map[string]any{
+			"Label":     "com.apple.realitycamerad",
+			"RunAtLoad": true,
+		},
+	}
+	doc := map[string]any{"LaunchDaemons": jobs}
+	pruneLaunchdDocWithVision(doc, false, true, true, false)
+	if jobs["/System/Library/LaunchDaemons/com.apple.SurfBoard.plist"] == nil {
+		t.Fatal("com.apple.SurfBoard was removed on visionOS")
+	}
+	sb := jobs["/System/Library/LaunchDaemons/com.apple.SurfBoard.plist"].(map[string]any)
+	if sb["RunAtLoad"] != true || sb["KeepAlive"] != true {
+		t.Fatalf("com.apple.SurfBoard lost core triggers: %#v", sb)
+	}
+	if jobs["/System/Library/LaunchDaemons/com.apple.chronod.plist"] != nil {
+		t.Fatal("com.apple.chronod must be removed on visionOS even though it is in launchdEagerLabels")
+	}
+	if jobs["/System/Library/LaunchDaemons/com.apple.realitycamerad.plist"] != nil {
+		t.Fatal("com.apple.realitycamerad must be removed on visionOS")
+	}
+
+	iosJobs := map[string]any{
+		"/System/Library/LaunchDaemons/com.apple.chronod.plist": map[string]any{
+			"Label":     "com.apple.chronod",
+			"RunAtLoad": true,
+		},
+		"/System/Library/LaunchDaemons/com.apple.realitycamerad.plist": map[string]any{
+			"Label":     "com.apple.realitycamerad",
+			"RunAtLoad": true,
+		},
+	}
+	pruneLaunchdDocWithVision(map[string]any{"LaunchDaemons": iosJobs}, false, false, true, false)
+	if iosJobs["/System/Library/LaunchDaemons/com.apple.chronod.plist"] == nil {
+		t.Fatal("com.apple.chronod must stay on iOS")
+	}
+	if iosJobs["/System/Library/LaunchDaemons/com.apple.realitycamerad.plist"] == nil {
+		t.Fatal("visionDisabledLabels must not apply to iOS")
+	}
+	if err := ensureOwnJobs(root); err != nil {
+		t.Fatalf("ensureOwnJobs(vision): %v", err)
+	}
+}

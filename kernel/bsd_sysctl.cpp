@@ -111,7 +111,10 @@ const Entry kEntries[] = {
     // Without a controller bluetoothd would exit on chip boot failure and
     // launchd would restart it forever. In a VM it stays up, idle (#1128).
     {"kern.hv_vmm_present", {0}, [] {
-      return i32(identity::ios() && bluetooth::daemon(g_exe_path) && !bluetooth::socket_path);
+      const bool vision_guest = identity::vision() &&
+                                strcmp(g_exe_path, "/sbin/launchd") != 0 &&
+                                strcmp(g_exe_path, "/usr/libexec/backboardd") != 0;
+      return i32(vision_guest || (identity::ios() && bluetooth::daemon(g_exe_path) && !bluetooth::socket_path));
     }},
     {"kern.willshutdown", {0}, [] { return i32(0); }},
     {"kern.development", {0}, [] { return i32(0); }},
