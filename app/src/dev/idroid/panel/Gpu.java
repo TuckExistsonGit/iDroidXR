@@ -291,6 +291,8 @@ final class Gpu {
                     Collections.addAll(cmd, "--mode", macHostMode(macPanelSpec, () -> Device.macPanelGeometry(c)));
                 } else if (drawn != null) {
                     Collections.addAll(cmd, "--mode", drawn.mode());
+                } else if (device == Device.VISION && HeadsetView.booted != null) {
+                    Collections.addAll(cmd, "--mode", HeadsetView.booted.mode());
                 } else if (device != Device.WATCH) {
                     int[] panel = panel(home);
                     if (panel != null)

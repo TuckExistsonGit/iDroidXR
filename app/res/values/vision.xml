@@ -25,4 +25,10 @@
     <string name="vision_xr_recenter">Bring the display in front of me</string>
     <string name="vision_xr_none">This headset\'s OpenXR runtime could not be used.</string>
     <string name="vision_xr_failed">The headset view stopped. visionOS is still running.</string>
+    <string name="vision_xr_move_bar">Hold to move the bar</string>
+    <string name="vision_xr_recenter_all">Bring visionOS in front of me</string>
+    <string name="vision_xr_settings">Headset</string>
+    <string name="vision_xr_immersive">Immersive visionOS</string>
+    <string name="vision_xr_immersive_detail">visionOS is drawn for each eye and follows your head. On the panel it then shows both eyes\' pictures side by side. If it stays black or stutters, lower the resolution or turn this off: visionOS is then one flat display in the room. Takes effect when visionOS starts again.</string>
+    <string name="vision_xr_eye">Resolution for each eye</string>
 </resources>

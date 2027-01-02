@@ -469,8 +469,8 @@ class DisplayOut {
     return true;
   }
 
-  // Sends `kDisplayBuffer` (if unseen on this link), optional `kDisplayFrameTime`, optional
-  // `kDisplayFrameColor`, and `kDisplayFrame` (with `fence` via `SCM_RIGHTS`). On failure shuts
+  // Sends `kDisplayBuffer` (if unseen on this link), optional `kDisplayFrameTime`,
+  // `kDisplayFrameSwap` and `kDisplayFrameColor`, and `kDisplayFrame` (with `fence` via `SCM_RIGHTS`). On failure shuts
   // down `link_` and leaves `fence` intact for caller cleanup; on success closes `fence`.
   bool send_frame_locked(uint64_t id, AHardwareBuffer* buffer, int fence, uint32_t swap, uint64_t not_before_ns,
                          bool sure, const DisplayColorState& frame_color, uint32_t* out_seq, bool* out_awaited,
@@ -495,6 +495,11 @@ class DisplayOut {
     if (ok && not_before_ns && paces_frames_) {
       DisplayPacket p = {kDisplayFrameTime, seq, static_cast<uint32_t>(not_before_ns),
                          static_cast<uint32_t>(not_before_ns >> 32), 0};
+      ok = send(link_, &p, sizeof p, MSG_NOSIGNAL) == static_cast<ssize_t>(sizeof p);
+    }
+    // Which swap it is, to an app that goes by it.
+    if (ok && swap && names_swaps_) {
+      DisplayPacket p = {kDisplayFrameSwap, seq, swap, 0, 0};
       ok = send(link_, &p, sizeof p, MSG_NOSIGNAL) == static_cast<ssize_t>(sizeof p);
     }
     if (ok) {
@@ -898,6 +903,7 @@ class DisplayOut {
             release_fences_ = compatible && p.b != 0;
             tells_glass_times_ = compatible && (p.d & kDisplayTellsGlassTimes) != 0;
             paces_frames_ = compatible && (p.d & kDisplayPacesFrames) != 0;
+            names_swaps_ = compatible && (p.d & kDisplayNamesSwaps) != 0;
             defers_color_.store(defers_color, std::memory_order_release);
             // 重新取得显示层后从首帧开始计时，同一层的重复通知保留当前统计。
             if (showing && !showing_) reset_counts_locked(0);
@@ -955,6 +961,7 @@ class DisplayOut {
         budget_ = ready_age_ = 0;
         tells_glass_times_ = false;
         paces_frames_ = false;
+        names_swaps_ = false;
         sent_color_valid_ = false;
         frame_swaps_.clear();  // of this app's frames, which no one tells of now
         sent_.clear();
@@ -1015,6 +1022,7 @@ class DisplayOut {
   uint32_t budget_seq_ = 0;
   uint64_t budget_ = 0;
   bool tells_glass_times_ = false;  // the app says when a frame is on the glass ('IDPT')
+  bool names_swaps_ = false;        // the app asks which swap a frame is ('IDSW')
   bool paces_frames_ = false;       // the app keeps a frame to the time sent ahead of it ('IDTM')
   bool retired_ = false;
   bool hidden_ = false;  // the app's layer is hidden (hide), until the next present

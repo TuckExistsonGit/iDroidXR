@@ -297,6 +297,10 @@ final class Kernel {
             syncAppliedSerial(home, bootSerial);
             if (device.ios()) Locales.apply(c, root);  // Android's languages, region, clock format
         };
+        HeadsetView headset = device == Device.VISION && !safe ? XrPresenter.bootView(c) : null;
+        HeadsetView.booted = headset;
+        // A file left by an earlier boot would say that this one draws for a headset.
+        if (device == Device.VISION && headset == null) HeadsetView.page(home).delete();
         Gpu.Launch graphics;
         if (device == Device.VISION && !GuestFiles.prepareVision(c, root)) {
             visionPrepFailed = true;
@@ -349,6 +353,7 @@ final class Kernel {
             cmd.add("--touch-rotate");
             cmd.add("0");
         }
+        if (headset != null) headset.options(home, cmd);
         boolean cpuDisplay = gpu.isEmpty() || gpu.contains("--gpu-only");
         if (cpuDisplay && program.isEmpty() && (device == Device.VISION
                 || (!safe && !Gpu.cpuAllowed(c, home) && !BootStats.requestsGpu(withProgram(extra))))) {

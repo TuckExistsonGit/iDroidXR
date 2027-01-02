@@ -1038,7 +1038,7 @@ var visionDisplayPatches = []codePatch{
 // The patches of the caches that have their own, by the UUID in the main file's header;
 // every other cache gets codePatches, which fail on a cache they were not made for.
 var patchesByCache = map[string][]codePatch{
-	visionCacheUUID: visionCodePatches,
+	visionCacheUUID: append(visionCodePatches[:len(visionCodePatches):len(visionCodePatches)], visionHeadPatches...),
 	// Apple TV and HomeView use the GPU. Only generic cache preparation applies.
 	"547d8c2fd4093c43925b559e06c4c148": nil, // HomeAccessory17,1 24V669
 	"ea61f97a47773ae1b13f1679d66c1aba": nil, // AppleTV14,1 24K312
@@ -1790,7 +1790,7 @@ func refreshCachePatches(root string) error {
 		if err := checkVisionRoot(root); err != nil {
 			return err
 		}
-		version = "vision-4\n"
+		version = "vision-5\n" // 5: the headset's head pose
 		dirs = []string{iosCacheDir}
 	}
 	dir := ""

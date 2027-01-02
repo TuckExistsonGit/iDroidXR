@@ -82,7 +82,7 @@ int main(void) {
   assert(p.magic == kDisplayShowing && !p.a);
   p = receive(host);
   assert(p.magic == kDisplayShowing && p.a && p.b && p.c == kDisplayVersion);
-  assert(!(p.d & (kDisplayShowingHidden | kDisplayPacesFrames)));
+  assert(!(p.d & (kDisplayShowingHidden | kDisplayPacesFrames)) && (p.d & kDisplayNamesSwaps));
 
   send_packet(host, (struct DisplayPacket){kDisplayBuffer, 7, 0, 1920, 1080});
   assert(send(host, "b", 1, 0) == 1);
@@ -96,9 +96,13 @@ int main(void) {
   assert(p.magic == kDisplayReleased && p.a == 41 && p.b == 0);
   assert(atomic_load(&g_fake.refs) == 1);
 
-  // A host that asks when it was shown is told, with no time.
+  // A host that asks when it was shown is told, with no time. Its swap comes ahead of it, and is
+  // no other frame's.
+  assert(f.swap == 0);
+  send_packet(host, (struct DisplayPacket){kDisplayFrameSwap, 42, 9001, 0, 0});
   send_packet(host, (struct DisplayPacket){kDisplayFrame, 7, 0, 42, kDisplayReleaseFences | kDisplayGlassTime});
   f = got(2);
+  assert(f.swap == 9001);
   display_sink_done(&f, -1, 1);
   int released = 0, glass = 0;
   for (int i = 0; i < 2; ++i) {
@@ -119,6 +123,7 @@ int main(void) {
   // A frame that outlives its host is let go without a word to the next one.
   send_packet(host, (struct DisplayPacket){kDisplayFrame, 7, 0, 44, kDisplayReleaseFences});
   f = got(3);
+  assert(f.swap == 0);
   display_set_sink(NULL);
   p = receive(host);
   assert(p.magic == kDisplayShowing && !p.a && (p.d & kDisplayShowingHidden));

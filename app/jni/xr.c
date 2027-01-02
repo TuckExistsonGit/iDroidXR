@@ -8,6 +8,11 @@
 // headset's compositor draws the surface at its own rate from the swapchain's last image, so a
 // slow or still guest never holds up the head's movement.
 //
+// A guest booted for the headset (kernel/headset_page.h) has the head's pose from here each
+// frame, and its picture holds both eyes' halves. That picture is no surface in the room: it is
+// shown as the eyes' own, at the pose it was drawn for, and the headset's compositor turns it to
+// where the head is by then.
+//
 // A thread of its own has everything here: OpenXR, EGL and the calls to Java.
 #define XR_USE_PLATFORM_ANDROID
 #define XR_USE_GRAPHICS_API_OPENGL_ES
@@ -17,18 +22,22 @@
 #include <GLES2/gl2ext.h>
 #include <android/bitmap.h>
 #include <android/log.h>
+#include <fcntl.h>
 #include <jni.h>
 #include <poll.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
 #include <openxr/openxr.h>
 #include <openxr/openxr_platform.h>
 
+#include "../../kernel/headset_page.h"
 #include "display_sink.h"
 #include "xr_input.h"
 
@@ -37,8 +46,13 @@
 
 // XrPresenter.java has the same numbers.
 enum Action { kActNone, kActHome, kActCurve, kActSmaller, kActMove, kActLarger, kActRoom, kActRecenter, kActExit };
-enum { kStateCurved = 1, kStateRoom = 2, kCanCurve = 4, kCanRoom = 8 };
+enum { kStateCurved = 1, kStateRoom = 2, kCanCurve = 4, kCanRoom = 8, kStateImmersive = 16 };
 enum Ended { kEndedLeft, kEndedNoHeadset, kEndedFailed };
+
+// How long after the headset takes this frame the guest's picture for it is in front of the eyes:
+// its own frame, its compositor's and the way here, at the guest's 60 Hz. The headset's compositor
+// makes up for what it is off by.
+static const XrDuration kGuestLeadNs = 45000000;
 
 enum { kMaxImages = 8, kMaxBuffers = 16, kMaxCells = 16, kViews = 2 };
 
@@ -105,7 +119,7 @@ struct Xr {
   JavaVM* vm;
   JNIEnv* env;
   jobject activity, presenter;
-  jmethodID on_pointer, on_action, on_state, on_ended, draw_bar, draw_wait;
+  jmethodID on_pointer, on_action, on_state, on_view, on_ended, draw_bar, draw_wait;
   int cells[kMaxCells], cell_count;
   float bar_top;  // where the cells begin below the bar's label, 0..1
 
@@ -155,6 +169,12 @@ struct Xr {
   uint32_t generation;
   uint64_t used;
   int has_picture;
+
+  struct HeadsetPage* page;  // of a guest that draws for the head; NULL: a display in the room
+  Pose origin;               // the guest's, in the room
+  Pose given;                // the head's pose the guest has, in the room
+  Pose drawn_for;            // the head's pose the picture was drawn for, in the guest's world
+  int found_swaps, view_told;
 
   struct Surface panel, bar_at;
   Pose head;
@@ -519,6 +539,20 @@ static int drawn_fence(struct Xr* x) {
   return -1;
 }
 
+// Which pose the new picture was drawn for. Without the swap's, as after a lost message, the
+// compositor's latest is a frame off at most.
+static void find_pose(struct Xr* x, uint32_t swap) {
+  float m[16];
+  const int found = headset_page_find_swap(x->page, swap, m);
+  if (!found) {
+    if (!__atomic_load_n(&x->page->layer_valid, __ATOMIC_ACQUIRE)) return;
+    memcpy(m, x->page->layer_pose, sizeof m);
+  }
+  if (!pose_of_matrix(m, &x->drawn_for)) return;
+  if (found && !x->found_swaps) LOGI("the guest draws for the head's pose");
+  x->found_swaps |= found;
+}
+
 static void take_picture(struct Xr* x) {
   struct DisplaySinkFrame f;
   if (!box_take(&f)) return;
@@ -540,6 +574,7 @@ static void take_picture(struct Xr* x) {
   swap_end(x, &x->screen);
   if (!x->has_picture) LOGI("the guest's picture is in the headset: %u x %u", f.width, f.height);
   x->has_picture = 1;
+  if (x->page) find_pose(x, f.swap);
   display_sink_done(&f, fence, 1);
 }
 
@@ -812,10 +847,17 @@ static int session_start(struct Xr* x) {
   else x->flags &= ~kStateCurved;
   if (x->room_layer || x->blend_room) x->flags |= kCanRoom;
   else x->flags &= ~kStateRoom;
+  // The guest's world is all around: it has no shape, no size, and nothing to see through.
+  if (x->page) x->flags = kStateImmersive;
   return 1;
 }
 
 static void session_stop(struct Xr* x) {
+  if (x->page) {
+    // On the panel the guest is seen from where its world begins, level.
+    const struct HeadsetPose level = {{0, 0, 0, 0}, {0, 0, 0, 1}};
+    headset_page_put_pose(x->page, &level);
+  }
   for (int i = 0; i < kMaxBuffers; ++i) buffer_drop(x, &x->buffers[i]);
   swap_drop(&x->screen);
   swap_drop(&x->bar);
@@ -831,6 +873,9 @@ static void session_stop(struct Xr* x) {
 
 // ---- the panel in the room ----
 
+// Until the guest's first picture there is a display in the room that says so.
+static int immersive(const struct Xr* x) { return x->page && x->has_picture; }
+
 static void bend(struct Xr* x) {
   const int curved = (x->flags & kStateCurved) != 0;
   x->panel.radius = curved ? bend_radius(x->panel.width, x->distance) : 0;
@@ -842,6 +887,11 @@ static void bend(struct Xr* x) {
   const float below = x->panel.height / 2 + x->bar_at.height / 2 + 0.02f * x->distance;
   x->bar_at.pose.q = x->panel.pose.q;
   x->bar_at.pose.p = pose_out(x->panel.pose, v3(0, -below, 0.03f * x->distance));
+  // In the guest's world it lies low, out of the windows' way, tilted up to the eyes.
+  if (immersive(x)) {
+    x->bar_at.pose.p = v3_add(x->panel.pose.p, v3(0, -0.5f * x->distance, 0));
+    x->bar_at.pose.q = face(x->bar_at.pose.p, v3_add(x->panel.pose.p, q_rot(x->panel.pose.q, v3(0, 0, x->distance))));
+  }
 }
 
 static void place(struct Xr* x, Vec3 at) {
@@ -864,6 +914,7 @@ static void act(struct Xr* x, int what) {
       break;
     case kActSmaller:
     case kActLarger:
+      if (x->flags & kStateImmersive) return;
       x->panel.width = clampf(x->panel.width * (what == kActLarger ? 1.15f : 1 / 1.15f), kMinWidth, kMaxWidth);
       break;
     case kActRoom:
@@ -875,6 +926,7 @@ static void act(struct Xr* x, int what) {
       }
       break;
     case kActRecenter:
+      x->origin = guest_origin(x->head);
       place(x, ahead(x->head, x->distance));
       return;
     default:
@@ -969,6 +1021,14 @@ static void point(struct Xr* x, struct Pointing* p) {
     p->hand.action = x->cells[cell < x->cell_count ? cell : x->cell_count - 1];
     return;
   }
+  if (immersive(x)) {
+    // Seen from the pose the guest has now, as that is where it sends the ray from. What the ray
+    // meets there only the guest knows, and shows.
+    if (!aim_uv(x->given, p->aim.p, dir, x->page->tangent, &u, &v)) return;
+    p->hand.target = kScreen, p->hand.u = u, p->hand.v = v;
+    p->hand.grip = 0;  // there is no display to take hold of
+    return;
+  }
   const int hit = surface_hit(&x->panel, p->aim.p, dir, &u, &v, &t);
   if (hit < 0) return;
   // Past its edges too: a drag goes on there.
@@ -996,7 +1056,8 @@ static void do_input(struct Xr* x, struct Pointing hands[2], float dt) {
   }
   struct Hand in[2] = {hands[0].hand, hands[1].hand};
   struct Event events[kMaxEvents];
-  const int n = input_step(&x->input, in, dt, x->panel.width / x->panel.height, events);
+  const float aspect = immersive(x) ? x->page->tangent[0] / x->page->tangent[1] : x->panel.width / x->panel.height;
+  const int n = input_step(&x->input, in, dt, aspect, events);
   hands[0].hand = in[0], hands[1].hand = in[1];
   for (int i = 0; i < n; ++i) {
     const struct Event* e = &events[i];
@@ -1053,7 +1114,7 @@ static void shapes_of(struct Xr* x, const struct Pointing hands[2], float pixels
     if (!p->seen) continue;
     const Vec3 dir = q_rot(p->aim.q, v3(0, 0, -1));
     const int on = p->hand.target == kBar ||
-                   (p->hand.target == kScreen && p->hand.u >= 0 && p->hand.u <= 1 && p->hand.v >= 0 && p->hand.v <= 1);
+                   (!immersive(x) && p->hand.target == kScreen && p->hand.u >= 0 && p->hand.u <= 1 && p->hand.v >= 0 && p->hand.v <= 1);
     const int pressed = x->input.hands[i].selecting;
     const Vec3 from = v3_add(p->aim.p, v3_mul(dir, 0.04f));
     const Vec3 to = v3_add(p->aim.p, v3_mul(dir, on ? p->reach : 1.2f));
@@ -1142,6 +1203,53 @@ static void draw_bar(struct Xr* x, const struct Pointing hands[2]) {
   if (swap_bitmap(x, &x->bar, bitmap)) x->bar_state = x->flags, x->bar_over = over;
 }
 
+// The head's pose for the guest's next frame. Its world begins where the head first was.
+static void give_pose(struct Xr* x, XrTime time) {
+  const XrSpaceLocationFlags valid = XR_SPACE_LOCATION_POSITION_VALID_BIT | XR_SPACE_LOCATION_ORIENTATION_VALID_BIT;
+  XrSpaceLocation head = {.type = XR_TYPE_SPACE_LOCATION};
+  x->given = x->head;
+  if (XR_SUCCEEDED(xrLocateSpace(x->view, x->local, time + kGuestLeadNs, &head)) &&
+      (head.locationFlags & valid) == valid)
+    x->given = from_xr(head.pose);
+  const Pose in_guest = pose_mul(pose_inv(x->origin), x->given);
+  const struct HeadsetPose pose = {{in_guest.p.x, in_guest.p.y, in_guest.p.z, 0},
+                                   {in_guest.q.x, in_guest.q.y, in_guest.q.z, in_guest.q.w}};
+  for (int i = 0; i < 4; ++i)
+    if (!isfinite(pose.position[i]) || !isfinite(pose.orientation[i])) return;
+  headset_page_put_pose(x->page, &pose);
+}
+
+// The eyes' halves of the guest's picture, where they were drawn for.
+static void immersive_views(struct Xr* x, XrCompositionLayerProjectionView out[kViews]) {
+  const Pose head = pose_mul(x->origin, x->drawn_for);
+  const float across = atanf(x->page->tangent[0]), upright = atanf(x->page->tangent[1]);
+  for (int i = 0; i < kViews; ++i) {
+    const Pose eye = {{0, 0, 0, 1}, {x->page->eye_x[i], 0, 0}};
+    XrSwapchainSubImage half = all_of(&x->screen);
+    half.imageRect.extent.width /= 2;
+    half.imageRect.offset.x = i * half.imageRect.extent.width;
+    out[i] = (XrCompositionLayerProjectionView){.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW,
+                                                .pose = to_xr(pose_mul(head, eye)),
+                                                .fov = {-across, across, upright, -upright}, .subImage = half};
+  }
+}
+
+// What the guest's next start is to draw for: how far this person's eyes are apart, and the
+// widest angles of this headset's.
+static void tell_view(struct Xr* x, const XrView views[kViews]) {
+  if (x->view_told) return;
+  x->view_told = 1;
+  float across = 0, upright = 0;
+  for (int i = 0; i < kViews; ++i) {
+    const XrFovf* f = &views[i].fov;
+    across = fmaxf(across, fmaxf(fabsf(tanf(f->angleLeft)), fabsf(tanf(f->angleRight))));
+    upright = fmaxf(upright, fmaxf(fabsf(tanf(f->angleUp)), fabsf(tanf(f->angleDown))));
+  }
+  const float apart = v3_len(v3_sub(from_xr(views[0].pose).p, from_xr(views[1].pose).p));
+  (*x->env)->CallVoidMethod(x->env, x->presenter, x->on_view, (jfloat)apart, (jfloat)across, (jfloat)upright);
+  java_check(x);
+}
+
 static void frame(struct Xr* x) {
   XrFrameState now = {.type = XR_TYPE_FRAME_STATE};
   if (!OK(xrWaitFrame(x->session, NULL, &now)) || !OK(xrBeginFrame(x->session, NULL))) {
@@ -1157,7 +1265,9 @@ static void frame(struct Xr* x) {
                                           .layerHandle = x->room_layer};
   XrCompositionLayerQuad flat = {.type = XR_TYPE_COMPOSITION_LAYER_QUAD}, bar = flat;
   XrCompositionLayerCylinderKHR bent = {.type = XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR};
-  XrCompositionLayerProjectionView eyes[kViews];
+  XrCompositionLayerProjectionView eyes[kViews], world_eyes[kViews];
+  XrCompositionLayerProjection world = {.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION, .space = x->local,
+                                        .viewCount = kViews, .views = world_eyes};
   XrCompositionLayerProjection shapes = {.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION,
                                          .layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT,
                                          .space = x->local, .viewCount = kViews, .views = eyes};
@@ -1169,7 +1279,11 @@ static void frame(struct Xr* x) {
     XrSpaceLocation head = {.type = XR_TYPE_SPACE_LOCATION};
     if (XR_SUCCEEDED(xrLocateSpace(x->view, x->local, time, &head)) && (head.locationFlags & valid) == valid) {
       x->head = from_xr(head.pose);
-      if (!x->placed) place(x, ahead(x->head, x->distance)), x->placed = 1;
+      if (!x->placed) {
+        place(x, ahead(x->head, x->distance)), x->placed = 1;
+        x->origin = guest_origin(x->head);
+      }
+      if (x->page) give_pose(x, time);
     }
     take_picture(x);
     if (!x->screen.drawn) {
@@ -1196,7 +1310,10 @@ static void frame(struct Xr* x) {
 
     if (show_room && x->room_layer) layers[count++] = (const XrCompositionLayerBaseHeader*)&room;
     if (x->placed && x->screen.drawn) {
-      if (x->panel.radius > 0) {
+      if (immersive(x)) {
+        immersive_views(x, world_eyes);
+        layers[count++] = (const XrCompositionLayerBaseHeader*)&world;
+      } else if (x->panel.radius > 0) {
         bent.space = x->local;
         bent.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
         bent.subImage = all_of(&x->screen);
@@ -1230,12 +1347,15 @@ static void frame(struct Xr* x) {
     uint32_t n = 0;
     if (XR_SUCCEEDED(xrLocateViews(x->session, &where, &state, kViews, &n, views)) && n == kViews &&
         (state.viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT) &&
-        (state.viewStateFlags & XR_VIEW_STATE_POSITION_VALID_BIT) && draw_eyes(x, views, hands)) {
-      for (int i = 0; i < kViews; ++i)
-        eyes[i] = (XrCompositionLayerProjectionView){.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW,
-                                                     .pose = views[i].pose, .fov = views[i].fov,
-                                                     .subImage = all_of(&x->eyes[i])};
-      layers[count++] = (const XrCompositionLayerBaseHeader*)&shapes;
+        (state.viewStateFlags & XR_VIEW_STATE_POSITION_VALID_BIT)) {
+      tell_view(x, views);
+      if (draw_eyes(x, views, hands)) {
+        for (int i = 0; i < kViews; ++i)
+          eyes[i] = (XrCompositionLayerProjectionView){.type = XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW,
+                                                       .pose = views[i].pose, .fov = views[i].fov,
+                                                       .subImage = all_of(&x->eyes[i])};
+        layers[count++] = (const XrCompositionLayerBaseHeader*)&shapes;
+      }
     }
   }
   const XrFrameEndInfo end = {
@@ -1301,6 +1421,7 @@ static void drop(struct Xr* x, JNIEnv* env) {
   if (atomic_fetch_sub(&x->holds, 1) != 1) return;
   (*env)->DeleteGlobalRef(env, x->activity);
   (*env)->DeleteGlobalRef(env, x->presenter);
+  if (x->page) munmap(x->page, kHeadsetSize);
   free(x);
 }
 
@@ -1351,15 +1472,32 @@ static void* xr_main(void* arg) {
   return NULL;
 }
 
+// The page of the guest that runs, where that one was booted for a headset.
+static struct HeadsetPage* page_open(const char* path) {
+  const int fd = open(path, O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+  if (fd < 0) return NULL;
+  struct stat st;
+  void* p = MAP_FAILED;
+  if (fstat(fd, &st) == 0 && st.st_size >= kHeadsetSize)
+    p = mmap(NULL, kHeadsetSize, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+  close(fd);
+  if (p == MAP_FAILED) return NULL;
+  struct HeadsetPage* page = p;
+  if (headset_page_stereo(page) && page->tangent[0] > 0 && page->tangent[1] > 0) return page;
+  munmap(p, kHeadsetSize);
+  return NULL;
+}
+
 JNIEXPORT jlong JNICALL Java_dev_idroid_panel_XrPresenter_start(JNIEnv* env, jobject self, jobject activity,
                                                                 jintArray cells, jfloat bar_top, jint flags,
-                                                                jfloat width) {
+                                                                jfloat width, jstring page) {
   struct Xr* x = calloc(1, sizeof *x);
   if (!x) return 0;
   const jclass cls = (*env)->GetObjectClass(env, self);
   x->on_pointer = (*env)->GetMethodID(env, cls, "onPointer", "(IFFF)V");
   x->on_action = (*env)->GetMethodID(env, cls, "onAction", "(I)V");
   x->on_state = (*env)->GetMethodID(env, cls, "onState", "(IF)V");
+  x->on_view = (*env)->GetMethodID(env, cls, "onView", "(FFF)V");
   x->on_ended = (*env)->GetMethodID(env, cls, "onEnded", "(I)V");
   x->draw_bar = (*env)->GetMethodID(env, cls, "drawBar", "(II)Landroid/graphics/Bitmap;");
   x->draw_wait = (*env)->GetMethodID(env, cls, "drawWait", "()Landroid/graphics/Bitmap;");
@@ -1375,7 +1513,13 @@ JNIEXPORT jlong JNICALL Java_dev_idroid_panel_XrPresenter_start(JNIEnv* env, job
   x->distance = 2;
   x->panel.width = clampf(width, kMinWidth, kMaxWidth);
   x->panel.height = x->panel.width * 9 / 16;
-  x->panel.pose.q.w = x->head.q.w = 1;
+  x->panel.pose.q.w = x->head.q.w = x->origin.q.w = x->given.q.w = x->drawn_for.q.w = 1;
+  const char* page_path = page ? (*env)->GetStringUTFChars(env, page, NULL) : NULL;
+  if (page_path) {
+    x->page = page_open(page_path);
+    (*env)->ReleaseStringUTFChars(env, page, page_path);
+  }
+  LOGI("the guest draws %s", x->page ? "for the head, an eye in each half" : "one flat picture");
   input_init(&x->input, kActMove);
   (*env)->GetJavaVM(env, &x->vm);
   x->activity = (*env)->NewGlobalRef(env, activity);

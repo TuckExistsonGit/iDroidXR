@@ -30,11 +30,12 @@ final class VisionPointer {
     // keyboard, which comes up in the lower third of the 1920 x 1080 view.
     // IDTC has no depth. Blend toward the near plane below the text preview
     // and keep one offset for the entire contact so a vertical drag stays vertical.
-    private static float parallax(float y) {
-        return unit((y - 2f / 3f) * 4f) * (16f / 1920f);
+    // In a headset the guest sends the ray from where the head is, and needs none.
+    private float parallax(float y) {
+        return !fixedView ? 0 : unit((y - 2f / 3f) * 4f) * (16f / 1920f);
     }
 
-    private static final class Stroke {
+    private final class Stroke {
         final float startX, startY, offset;
         float x, y;
         boolean lifted;
@@ -47,6 +48,7 @@ final class VisionPointer {
     }
 
     private final Output output;
+    private final boolean fixedView;
     private final ArrayDeque<Stroke> queue = new ArrayDeque<>();
     // finger tracks Android contact. current is the pinch being sent to the guest.
     private Stroke finger, current;
@@ -56,7 +58,13 @@ final class VisionPointer {
     private int steps;
 
     VisionPointer(Output output) {
+        this(output, true);
+    }
+
+    /** fixedView: the guest's head stays where it is. */
+    VisionPointer(Output output, boolean fixedView) {
         this.output = output;
+        this.fixedView = fixedView;
     }
 
     private static float unit(float n) {

@@ -59,18 +59,43 @@ icon. Existing launcher preferences take precedence.
 
 ## In a headset
 
-On an arm64 Android headset with an OpenXR runtime, the buttons at the side have one more,
-**View in the headset**. It puts the running guest on a large display that stays where it is in
-the room, curved or flat, with the room or black behind it.
+On an arm64 Android headset with an OpenXR runtime, visionOS itself is drawn for the headset: a
+picture for each eye, from where your head is. Boot visionOS on iDroid's panel first, then press
+**View in the headset**, the button at the side that only a headset has. Its windows and volumes
+stand around you, and you can lean and walk about them.
 
-**What it is not.** The guest still draws one flat 1920 × 1080 picture, at 60 Hz. Its windows
-are not objects in the room, nothing of it is stereoscopic, and its immersive spaces do not
-surround you: the guest's own head tracking, hand tracking and room mapping stay off. The
-headset tracks your head, controllers and hands for the display and the pointer, not for the guest.
+**Settings → Display and graphics → Headset** has two settings, both for the next start:
 
-**State.** The gestures, the picture path and the build are tested on a computer. No headset has
-run it yet. It is written for Quest 3 and 3S, Android XR, Pico 4 and Vive Focus 3, as far as
-iDroid itself and its GPU drivers run there, which is not established either.
+* **Immersive visionOS**, on unless turned off. Off, the guest draws one flat 1920 × 1080 picture,
+  shown on a large display that stays where it is in the room, curved or flat.
+* **Resolution for each eye**: 1440 × 1440 to begin with. The GPU draws everything twice, so
+  lower it if the picture stutters.
+
+A guest that runs for the headset shows both eyes' pictures side by side on the panel, where a
+touch in either works. The distance of your eyes and the headset's field of view are measured the
+first time and taken at the next start. Until then the guest has usual ones, so restart visionOS
+once after the first look.
+
+**State.** No headset has run it yet, and no guest has been booted with it. What is tested, on a
+computer: the gestures and the geometry, the picture path, the build, and the code added to
+visionOS, which was applied to copies of the firmware's files and run piece by piece in an
+emulator. It is written for Quest 3 and 3S, Android XR, Pico 4 and Vive Focus 3, as far as iDroid
+itself and its GPU drivers run there, which is not established either.
+
+**What it does not do.**
+
+* The guest draws at most 60 pictures a second. Between them the headset's own compositor turns
+  the last one to where your head is, which covers a turn but not a step to the side: near things
+  then shake a little.
+* There is no passthrough behind an immersive guest, and it knows nothing of your room: no hands
+  of yours in its world, no tables or walls. In the flat view the room can be behind the display.
+* Controllers and hands drive the guest's pointer as look and pinch. Apps that ask for hand
+  tracking or spatial controllers themselves get none.
+* The guest sends the pointer's ray from your head, not from your hand. It is aimed at what your
+  hand points to 1.5 m away, so on much nearer or farther windows the highlight is beside the ray.
+  Go by the highlight.
+* Apps with an immersive space of their own get the head's pose. Those that draw it with Metal are
+  held back by what the [translator](#how-the-port-fits-together) lacks as anywhere else.
 
 | | Controller | Hand |
 | --- | --- | --- |
@@ -79,10 +104,13 @@ iDroid itself and its GPU drivers run there, which is not established either.
 | Move the display | Squeeze, or hold the handle in the bar | Close the fist, or pinch the handle |
 | Nearer or farther | Stick while moving it | Move the hand while moving it |
 | Guest's Home | B or Y, or Home in the bar | Home in the bar |
-| Display in front of you | Left menu button, or the bar | The bar |
+| Display, or visionOS, in front of you | Left menu button, or the bar | The bar |
+
+Moving the display is for the flat view. In the immersive one, hold the bar below a window of the
+guest's, as with any drag.
 
 The bar below the display also changes its size, curve and background, and leaves the headset
-view. Size, curve and background are kept. One hand or controller has the pointer at a time; the
+view. In the immersive view it lies low in front of you. Size, curve and background are kept. One hand or controller has the pointer at a time; the
 other takes it by pressing. A keyboard or game controller paired with the headset goes to the guest.
 
 * Hands need the runtime's hand tracking: allow it in the headset's settings, and on Android XR
@@ -137,10 +165,21 @@ including its own `ikernel.log` and `gpu-host.log`.
   the display still in the room however slowly the guest draws. `app/jni/xr_input.h` makes
   the pointer from aim poses: a pinch aims where the hand was just before the fingers closed,
   and a press becomes a drag only past a small distance. It goes through the same
-  `VisionPointer` as touch, so the guest and the links are unchanged.
+  `VisionPointer` as touch.
+* For the immersive view the app and the guest share one page of memory, `files/vision/headset`
+  (`kernel/headset_page.h`, `--headset`). `ikernel` maps it into every guest process at a fixed
+  address. The app writes the head's pose there, predicted for when the guest's next picture is
+  seen, and the code `fwprep` adds (`tools/fwprep/visionstereo/shims.S`) reads it:
+  RealitySimulation's headset takes its pose from it, ARKit answers Metal apps' requests for the
+  device's pose, and the compositor in `wakeboardd` makes two views at the eyes' places and angles.
+  The compositor can draw several views side by side by itself, so the panel is just twice as wide.
+  It writes back the pose each layer was drawn for, which `ikernel` keeps by the display swap's
+  number. `gpu-host` names that number before each frame (`IDSW`), so the app can hand the picture
+  to the headset's compositor with exactly the pose it was drawn for. In a page with no head, all
+  of this code does what it replaced.
 
-This is a fixed-view experiment. The guest has no stereoscopic passthrough,
-head or hand tracking of its own, or audio driver in this mode. The tile adapter
+On a phone this is a fixed-view experiment. The guest has no passthrough,
+hand tracking of its own, or audio driver in this mode. The tile adapter
 covers the selector needed to open the UI. General tile shading, complex 3D
 materials and video effects remain incomplete. Some windows or effects may
 draw black. Online services, sign-in, purchases and third-party apps are

@@ -288,6 +288,11 @@ link = "display"
 dir = "out"
 what = "the colour matrix baked into the frames that follow"
 [[magic]]
+tag = "IDSW"
+link = "display"
+dir = "out"
+what = "which of the guest's display swaps a frame is the picture of"
+[[magic]]
 tag = "IDRL"
 link = "display"
 dir = "in"

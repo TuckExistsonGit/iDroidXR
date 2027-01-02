@@ -37,7 +37,7 @@ final class XrPresenter {
 
     // app/jni/xr.c has the same numbers.
     private static final int HOME = 1, CURVE = 2, SMALLER = 3, MOVE = 4, LARGER = 5, ROOM = 6, RECENTER = 7, EXIT = 8;
-    private static final int CURVED = 1, IN_ROOM = 2, CAN_CURVE = 4, CAN_ROOM = 8;
+    private static final int CURVED = 1, IN_ROOM = 2, CAN_CURVE = 4, CAN_ROOM = 8, IMMERSIVE = 16;
     private static final int WHEEL = VisionPointer.HOVER + 1;
     /** The bar from left to right, in cells of one width. Its handle takes three. */
     private static final int[] CELLS = {HOME, CURVE, SMALLER, MOVE, MOVE, MOVE, LARGER, ROOM, RECENTER, EXIT};
@@ -70,6 +70,18 @@ final class XrPresenter {
         return headset && Library.LOADED;
     }
 
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("xr", Context.MODE_PRIVATE);
+    }
+
+    /** What a boot of visionOS is to draw for this headset. Null: one flat picture. */
+    static HeadsetView bootView(Context c) {
+        SharedPreferences p = prefs(c);
+        if (!p.getBoolean(HeadsetView.IMMERSIVE, true) || !available(c)) return null;
+        return new HeadsetView(p.getInt(HeadsetView.EYE, HeadsetView.DEFAULT_EYE), p.getFloat(HeadsetView.APART, 0),
+                p.getFloat(HeadsetView.ACROSS, 0), p.getFloat(HeadsetView.UPRIGHT, 0));
+    }
+
     private final Context context;
     private final SharedPreferences prefs;
     private final Listener listener;
@@ -79,13 +91,14 @@ final class XrPresenter {
     XrPresenter(Context context, Listener listener) {
         this.context = context;
         this.listener = listener;
-        prefs = context.getSharedPreferences("xr", Context.MODE_PRIVATE);
+        prefs = prefs(context);
     }
 
     boolean start(Activity activity) {
         if (!Library.LOADED || handle != 0) return false;
         int flags = (prefs.getBoolean("curved", true) ? CURVED : 0) | (prefs.getBoolean("room", true) ? IN_ROOM : 0);
-        handle = start(activity, CELLS, (float) LABEL / (LABEL + CELL), flags, prefs.getFloat("width", DEFAULT_WIDTH));
+        handle = start(activity, CELLS, (float) LABEL / (LABEL + CELL), flags, prefs.getFloat("width", DEFAULT_WIDTH),
+                HeadsetView.page(Kernel.home(context)).getPath());
         return handle != 0;
     }
 
@@ -94,7 +107,7 @@ final class XrPresenter {
         handle = 0;
     }
 
-    private native long start(Activity activity, int[] cells, float barTop, int flags, float width);
+    private native long start(Activity activity, int[] cells, float barTop, int flags, float width, String page);
 
     private native void stop(long handle);
 
@@ -124,11 +137,18 @@ final class XrPresenter {
         e.apply();
     }
 
+    /** This headset's own view, for the next boot. */
+    private void onView(float apart, float across, float upright) {
+        prefs.edit().putFloat(HeadsetView.APART, apart).putFloat(HeadsetView.ACROSS, across)
+                .putFloat(HeadsetView.UPRIGHT, upright).apply();
+    }
+
     private void onEnded(int why) {
         main.post(() -> listener.onEnded(why));
     }
 
     private static boolean enabled(int action, int flags) {
+        if ((flags & IMMERSIVE) != 0 && (action == SMALLER || action == LARGER)) return false;
         return action == CURVE ? (flags & CAN_CURVE) != 0 : action != ROOM || (flags & CAN_ROOM) != 0;
     }
 
@@ -137,10 +157,10 @@ final class XrPresenter {
             case HOME: return R.string.vision_home;
             case CURVE: return (flags & CURVED) != 0 ? R.string.vision_xr_flat : R.string.vision_xr_curved;
             case SMALLER: return R.string.vision_xr_smaller;
-            case MOVE: return R.string.vision_xr_move;
+            case MOVE: return (flags & IMMERSIVE) != 0 ? R.string.vision_xr_move_bar : R.string.vision_xr_move;
             case LARGER: return R.string.vision_xr_larger;
             case ROOM: return (flags & IN_ROOM) != 0 ? R.string.vision_xr_hide_room : R.string.vision_xr_show_room;
-            case RECENTER: return R.string.vision_xr_recenter;
+            case RECENTER: return (flags & IMMERSIVE) != 0 ? R.string.vision_xr_recenter_all : R.string.vision_xr_recenter;
             default: return R.string.vision_xr_exit;
         }
     }

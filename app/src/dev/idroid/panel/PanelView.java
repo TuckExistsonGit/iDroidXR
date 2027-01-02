@@ -104,9 +104,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private final boolean mac;
     private final VisionPointer vision;
     private int visionFinger = -1;
+    private int visionEye;  // the half of a headset's picture the contact is in
     private boolean visionReading;  // guarded by lock, cleared by a manual pinch
     private volatile boolean visionSceneStarted;
     private volatile boolean visionCold;
+    private volatile boolean visionEyes;  // visionOS runs with a picture for each eye
     private View visionHint;
     private long visionFirstFrame, visionChromeAt;
     private final Runnable visionCheck = this::checkVisionScene;
@@ -227,6 +229,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 if (vision != null) {
                     visionSceneStarted = false;
                     visionCold = fresh;
+                    visionEyes = HeadsetView.page(Kernel.home(getContext())).exists();
                 }
                 post(this::keepMoving);
             }
@@ -3246,6 +3249,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             y = (py - screen.top) / screen.height();
         }
         if (!Float.isFinite(x) || !Float.isFinite(y)) return true;
+        if (visionEyes) {
+            // Both eyes' pictures are on the panel. Either takes a touch, which stays in it.
+            if (visionFinger < 0) visionEye = x < .5f ? 0 : 1;
+            x = HeadsetView.inEye(x, visionEye);
+        }
         switch (action) {
             case MotionEvent.ACTION_HOVER_ENTER:
             case MotionEvent.ACTION_HOVER_MOVE:

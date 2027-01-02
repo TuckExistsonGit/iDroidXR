@@ -154,7 +154,23 @@ public final class VisionPointerTest implements VisionPointer.Output {
         check(4, 4, 4, 0, 3, 4, 4, 4, 0, 2);
     }
 
+    // A headset's aim goes on as it is. The fixed view's is moved over the keyboard.
+    private static void parallax() {
+        for (boolean fixed : new boolean[] {true, false}) {
+            float[] sent = {0};
+            VisionPointer input = new VisionPointer(new VisionPointer.Output() {
+                @Override public void send(int phase, float x, float y) { sent[0] = x; }
+                @Override public void after(long ms, Runnable action) { }
+            }, fixed);
+            input.hover(.5f, .95f);
+            if ((sent[0] == .5f) == fixed) throw new AssertionError("keyboard's offset");
+            input.down(.5f, .95f);
+            if ((sent[0] == .5f) == fixed) throw new AssertionError("keyboard's offset of a tap");
+        }
+    }
+
     public static void main(String[] args) {
+        parallax();
         new VisionPointerTest().burst();
         new VisionPointerTest().drag();
         new VisionPointerTest().reconnect();

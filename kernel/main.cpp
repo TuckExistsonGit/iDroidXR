@@ -34,6 +34,7 @@
 #include "fsevents.h"
 #include "sensors.h"
 #include "gpu.h"
+#include "headset.h"
 #include "home_cores.h"
 #include "hostlink.h"
 #include "identity.h"
@@ -77,7 +78,7 @@ namespace {
 void usage() {
   fprintf(stderr,
           "usage: ikernel --root DIR [--direct-lookup] [--log trap,missing,load,vm,path] [-e KEY=VALUE]... "
-          "[--device-model MODEL] [--phone-display WxH@SCALE] [--dynamic-island activities|always] [--panel-port N] [--panel-socket PATH] [--audio-socket PATH] [--panel WxH[@PPI]] [--touch-rotate DEG] [--refresh HZ] [--glass-lead US] [--home-cores] [--adaptive-phase] [--no-frame-pace] [--serial SERIAL] [--packages] [--tweaks] [--gpu SOCKET | --gpu-record FILE] [--gpu-not PROGRAM]... [--gpu-only PROGRAM]... "
+          "[--device-model MODEL] [--phone-display WxH@SCALE] [--dynamic-island activities|always] [--panel-port N] [--panel-socket PATH] [--audio-socket PATH] [--panel WxH[@PPI]] [--headset FILE] [--headset-view METRES:ACROSS:UPRIGHT] [--touch-rotate DEG] [--refresh HZ] [--glass-lead US] [--home-cores] [--adaptive-phase] [--no-frame-pace] [--serial SERIAL] [--packages] [--tweaks] [--gpu SOCKET | --gpu-record FILE] [--gpu-not PROGRAM]... [--gpu-only PROGRAM]... "
           "[--bluetooth-socket PATH] [--carplay-bluetooth] [--carplay] [--lan-listen-ports PORTS] [--casefold-volume PATH] "
           "[--scratch DIR] [--pacga-trap] [--rcv-spin US] [--battery-socket PATH] [--torch-socket PATH] [--wifi-socket PATH] "
           "[--gamepad SLOT VID PID FLAGS UUID NAME]... [--keyboard SLOT VID PID FLAGS UUID NAME]... [--mouse SLOT VID PID FLAGS UUID NAME]... "
@@ -215,6 +216,10 @@ int main(int argc, char** argv) {
         iokit::g_panel_height = ph;
         if (n == 3 && ppi >= 120 && ppi <= 1000) iokit::g_panel_ppi = ppi;
       }
+    }
+    else if (!strcmp(argv[i], "--headset") && i + 1 < argc) headset::g_file = argv[++i];
+    else if (!strcmp(argv[i], "--headset-view") && i + 1 < argc) {
+      if (!headset::parse_view(argv[++i])) usage();
     }
     else if (!strcmp(argv[i], "--bluetooth-socket") && i + 1 < argc) bluetooth::socket_path = argv[++i];
     else if (!strcmp(argv[i], "--carplay")) g_carplay = true;
@@ -447,6 +452,7 @@ int main(int argc, char** argv) {
   if (first_pid == 1) memobj::start_collector();
   iosurface::init();
   iokit::init_input();
+  headset::start();
   // A GPU device recorded on a host: the accelerator Metal finds answers for it.
   if (gpu_host ? !gpu::use_host(gpu_host) : gpu_record && !gpu::use_record(gpu_record)) exit(2);
   // A boot: CoreVideo's rows at the alignment IOSurface's are, before cfprefsd starts.

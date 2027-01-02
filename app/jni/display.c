@@ -279,7 +279,8 @@ static void send_showing(void) {  // g_lock held
   if (g_client < 0) return;
   // A sink shows each frame at the headset's next refresh, so it does not keep them to their times.
   const uint32_t flags = ((!g_layer && !g_has_surface && !g_sink) ? kDisplayShowingHidden : 0u) |
-                         kDisplayTellsGlassTimes | (g_sink ? 0u : kDisplayPacesFrames) | kDisplayDefersColor;
+                         kDisplayTellsGlassTimes | (g_sink ? kDisplayNamesSwaps : kDisplayPacesFrames) |
+                         kDisplayDefersColor;
   struct DisplayPacket p = {kDisplayShowing, g_layer != NULL || g_sink != NULL,
                             g_sink != NULL || buffer_release_api() != NULL, kDisplayVersion, flags};
   ssize_t sent;
@@ -1226,6 +1227,8 @@ static void serve(int fd) {
   // The time sent ahead of a frame ('IDTM'), and the sequence of the frame it is of.
   uint32_t timed_seq = 0;
   int64_t timed_ns = 0;
+  // The same of the swap it is of ('IDSW').
+  uint32_t named_seq = 0, named_swap = 0;
   // The row-major 3x3 colour matrix baked into subsequent GPU frames ('IDFC').
   float pending_color[9];
   memcpy(pending_color, kIdentityColor, sizeof pending_color);
@@ -1305,6 +1308,10 @@ static void serve(int fd) {
       if (fence >= 0) close(fence);
       timed_seq = p.a;
       timed_ns = (int64_t)((uint64_t)p.c << 32 | p.b);
+    } else if (p.magic == kDisplayFrameSwap) {
+      if (fence >= 0) close(fence);
+      named_seq = p.a;
+      named_swap = p.b;
     } else if (p.magic == kDisplayFrame) {
       if (descriptors != ((p.d & kDisplayAcquireFence) != 0)) {
         if (fence >= 0) close(fence);
@@ -1348,7 +1355,8 @@ static void serve(int fd) {
       if (b && sink) {
         // The sink's lock is never taken under g_lock.
         const struct DisplaySinkFrame frame = {b->buffer, id,           b->width, b->height,
-                                               fence,     g_generation, p.c,      p.d};
+                                               fence,     g_generation, p.c,      p.d,
+                                               named_seq == p.c ? named_swap : 0};
         AHardwareBuffer_acquire(frame.buffer);
         g_frame_width = frame.width, g_frame_height = frame.height;
         pthread_mutex_unlock(&g_lock);

@@ -294,7 +294,8 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   restart. A new setting of that kind goes into `BootedSettings.now`.
 
 - **In a headset (`VisionXrActivity.java`, `XrPresenter.java`, `app/jni/xr.c`).** The running
-  visionOS on a display in an OpenXR scene, with controllers and hands for its pointer
+  visionOS in an OpenXR scene, with controllers and hands for its pointer: drawn for each eye
+  and the head's pose (`HeadsetView.java`, `kernel/headset.h`), or flat on a display
   ([visionos.md](visionos.md#in-a-headset)). `libidroidxr.so` and Khronos's loader are loaded
   only on a device that has an OpenXR runtime.
 

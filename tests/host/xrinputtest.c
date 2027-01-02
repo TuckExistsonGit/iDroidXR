@@ -205,8 +205,56 @@ static void cancelled(void) {
   assert(step(gone, r) == 1 && ev[0].kind == kEventDown);
 }
 
+// The guest's world: where it begins, a pose through a matrix and back, and a ray's place on it.
+static void immersive(void) {
+  const float tangent[2] = {1.25f, 1.1f};
+  for (int k = 0; k < 64; ++k) {
+    Quat q = {sinf(k * 1.3f), cosf(k * 2.1f), sinf(k * 0.7f + 1), k % 8 ? cosf(k * 1.9f) : 0};
+    const float len = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    q = (Quat){q.x / len, q.y / len, q.z / len, q.w / len};
+    const Pose p = {q, v3(k * 0.1f, 1, -k * 0.2f)};
+    const Vec3 c[3] = {q_rot(q, v3(1, 0, 0)), q_rot(q, v3(0, 1, 0)), q_rot(q, v3(0, 0, 1))};
+    float m[16] = {c[0].x, c[0].y, c[0].z, 0, c[1].x, c[1].y, c[1].z, 0, c[2].x, c[2].y, c[2].z, 0, p.p.x, p.p.y, p.p.z, 1};
+    Pose back;
+    assert(pose_of_matrix(m, &back));
+    near_(fabsf(q.x * back.q.x + q.y * back.q.y + q.z * back.q.z + q.w * back.q.w), 1, 1e-5f);
+    near_(v3_len(v3_sub(p.p, back.p)), 0, 1e-6f);
+    // A pose times its inverse is none, and the product is one after the other.
+    const Vec3 v = v3(0.3f, -2, 1);
+    near_(v3_len(v3_sub(pose_out(pose_mul(p, pose_inv(p)), v), v)), 0, 2e-5f);
+    near_(v3_len(v3_sub(pose_out(pose_mul(p, back), v), pose_out(p, pose_out(back, v)))), 0, 2e-5f);
+    near_(v3_len(v3_sub(pose_out(pose_inv(p), v), pose_in(p, v))), 0, 2e-5f);
+    // Along the eyes' axis is the middle; by the tangents, the corners.
+    float u, t;
+    assert(aim_uv(p, p.p, q_rot(q, v3(0, 0, -1)), tangent, &u, &t));
+    near_(u, 0.5f, 1e-5f), near_(t, 0.5f, 1e-5f);
+    assert(aim_uv(p, p.p, q_rot(q, unit(v3(tangent[0], tangent[1], -1))), tangent, &u, &t));
+    near_(u, 1, 1e-4f), near_(t, 0, 1e-4f);
+    assert(!aim_uv(p, p.p, q_rot(q, v3(0, 0, 1)), tangent, &u, &t));
+    // A hand beside the head that points at what is straight ahead there.
+    const Vec3 hand = v3(0.3f, -0.4f, -0.3f);
+    const Vec3 to = v3(0, 0, -0.3f - sqrtf(kAimDepth * kAimDepth - 0.25f));
+    assert(aim_uv(p, pose_out(p, hand), q_rot(q, unit(v3_sub(to, hand))), tangent, &u, &t));
+    near_(u, 0.5f, 1e-4f), near_(t, 0.5f, 1e-4f);
+    // The world begins upright and ahead, at the head, and turning it leaves no roll.
+    const Pose o = guest_origin(p);
+    near_(v3_len(v3_sub(o.p, p.p)), 0, 1e-6f);
+    near_(q_rot(o.q, v3(0, 1, 0)).y, 1, 1e-5f);
+  }
+  Pose out = {{9, 9, 9, 9}, {9, 9, 9}};
+  float bad[16] = {0};
+  assert(!pose_of_matrix(bad, &out));
+  const float mirrored[16] = {-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  assert(!pose_of_matrix(mirrored, &out));
+  memcpy(bad, mirrored, sizeof bad), bad[0] = 1, bad[12] = NAN;
+  assert(!pose_of_matrix(bad, &out) && out.q.w == 9);
+  const Pose turned = guest_origin((Pose){{0, sinf(0.5f), 0, cosf(0.5f)}, {1, 2, 3}});
+  near_(turned.q.y, sinf(0.5f), 1e-5f), near_(turned.q.w, cosf(0.5f), 1e-5f);
+}
+
 int main(void) {
   geometry();
+  immersive();
   clicks();
   drags();
   pinches();

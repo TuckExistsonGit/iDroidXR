@@ -46,6 +46,11 @@ final class BootedSettings {
         if (device.ios()) now.put("language", AppLanguage.guest(c));
         now.put("tweaks", "" + panel.getBoolean(DaemonClient.TWEAKS_ENABLED + device.key(), false));
         now.put("serial", String.valueOf(Kernel.serial(c)));  // the user's own: the first boot makes the default
+        // Not how far this person's eyes are apart, which the headset itself says.
+        if (device == Device.VISION) {
+            HeadsetView view = XrPresenter.bootView(c);
+            now.put("headset", view == null ? "off" : view.mode());
+        }
         if (device != Device.VISION) now.put("refresh", Gpu.RefreshMode.current(c).name());
         now.put("driver", Gpu.DriverMode.current(c).name());
         now.put("turnip", Gpu.TurnipMode.current(c).name());

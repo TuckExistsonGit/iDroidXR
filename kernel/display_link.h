@@ -40,6 +40,10 @@
 //              refreshes after it (kernel/frame_pace.h). A frame ready early then waits for
 //              its refresh, where it would else be shown a refresh early in place of the frame
 //              before it. A frame with no time ahead of it is shown as soon as it can be.
+//   its swap:  'IDSW', sequence, swap, 0, 0. Ahead of the frame of that sequence, to an app that
+//              asks for it: which of the guest's display swaps the frame is the picture of. An
+//              app that shows visionOS in a headset finds by it the head's pose the picture was
+//              drawn for (kernel/headset_page.h).
 // App to host:
 //   released:  'IDRL', sequence, flags. Bit 0 says exactly one release fence is attached.
 //              With flags 0 the frame is already safe to reuse. A mismatched packet never
@@ -52,6 +56,7 @@
 //              surface (distinct from a foreground layer-creation fallback);
 //              kDisplayTellsGlassTimes, when the app tells when frames are on the glass
 //              ('IDPT'); kDisplayPacesFrames, when it keeps frames to their times ('IDTM');
+//              kDisplayNamesSwaps, when it wants each frame's swap ('IDSW');
 //              kDisplayDefersColor, when the app suppresses SurfaceFlinger colour transforms
 //              on the panel view while the GPU layer shows frames tagged kDisplayColorApplied.
 //   refresh:   'IDRR', period_ns low, period_ns high. The physical display's live presented refresh
@@ -108,6 +113,7 @@ enum {
   kDisplayOnGlass = 0x54504449,   // 'IDPT'
   kDisplayFrameTime = 0x4d544449,  // 'IDTM'
   kDisplayFrameColor = 0x43464449,  // 'IDFC'
+  kDisplayFrameSwap = 0x57534449,   // 'IDSW'
 };
 
 enum {
@@ -118,10 +124,11 @@ enum {
   kDisplayMeasure = 1u << 4,   // ask for buffer readiness even without a timeline
   kDisplayColorApplied = 1u << 5,  // GPU display pass handles the guest's colour matrix
   kDisplayReleaseFence = 1u << 0,
-  kDisplayShowingHidden = 1u << 0,    // of 'IDSH''s last word, as the three after it
+  kDisplayShowingHidden = 1u << 0,    // of 'IDSH''s last word, as the four after it
   kDisplayTellsGlassTimes = 1u << 1,
   kDisplayPacesFrames = 1u << 2,
   kDisplayDefersColor = 1u << 3,
+  kDisplayNamesSwaps = 1u << 4,
 };
 
 enum { kDisplayVersion = 1 };

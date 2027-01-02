@@ -48,6 +48,7 @@
 #include "frame_phase.h"
 #include "gen/island_phones.inc"
 #include "gpu.h"
+#include "headset.h"
 #include "home_cores.h"
 #include "hostlink.h"
 #include "iokit_package.h"
@@ -3738,6 +3739,7 @@ uint64_t swap_event_name(uint32_t port) {
 }
 
 void swap_end(Swap swap) {
+  headset::swap(swap.id);
   frame_info_asked(swap.id, swap.requested);
   std::unique_lock<std::mutex> hold(g_swaps_lock);
   if (g_swaps_pid != getpid()) {

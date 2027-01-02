@@ -33,6 +33,28 @@ static inline Vec3 q_rot(Quat q, Vec3 v) {
 static inline Vec3 pose_out(Pose p, Vec3 v) { return v3_add(p.p, q_rot(p.q, v)); }
 static inline Vec3 pose_in(Pose p, Vec3 v) { return q_rot(q_conj(p.q), v3_sub(v, p.p)); }
 
+static inline Pose pose_mul(Pose a, Pose b) { return (Pose){q_mul(a.q, b.q), pose_out(a, b.p)}; }
+static inline Pose pose_inv(Pose p) { return (Pose){q_conj(p.q), pose_in(p, v3(0, 0, 0))}; }
+// A pose as a matrix's four columns. 0 where it is no such matrix: not a rotation, or not finite.
+static inline int pose_of_matrix(const float m[16], Pose* out) {
+  for (int i = 0; i < 16; ++i)
+    if (!isfinite(m[i]) || fabsf(m[i]) > 1e4f) return 0;
+  const Vec3 x = v3(m[0], m[1], m[2]), y = v3(m[4], m[5], m[6]), z = v3(m[8], m[9], m[10]);
+  if (fabsf(v3_len(x) - 1) > 0.01f || fabsf(v3_len(y) - 1) > 0.01f || v3_len(v3_sub(v3_cross(x, y), z)) > 0.02f ||
+      fabsf(m[15] - 1) > 0.01f)
+    return 0;
+  // By the largest of the four, which is never near 0.
+  const float w4 = 1 + x.x + y.y + z.z, x4 = 1 + x.x - y.y - z.z, y4 = 1 - x.x + y.y - z.z, z4 = 1 - x.x - y.y + z.z;
+  Quat q;
+  if (w4 >= x4 && w4 >= y4 && w4 >= z4) q = (Quat){y.z - z.y, z.x - x.z, x.y - y.x, w4};
+  else if (x4 >= y4 && x4 >= z4) q = (Quat){x4, x.y + y.x, z.x + x.z, y.z - z.y};
+  else if (y4 >= z4) q = (Quat){x.y + y.x, y4, y.z + z.y, z.x - x.z};
+  else q = (Quat){z.x + x.z, y.z + z.y, z4, x.y - y.x};
+  const float len = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+  *out = (Pose){{q.x / len, q.y / len, q.z / len, q.w / len}, {m[12], m[13], m[14]}};
+  return 1;
+}
+
 // Upright, with +z turned towards `to`.
 static inline Quat face(Vec3 from, Vec3 to) {
   const Vec3 d = v3_sub(to, from);
@@ -91,6 +113,27 @@ static inline Vec3 ahead(Pose head, float distance) {
   const float len = v3_len(f);
   f = len > 1e-4f ? v3_mul(f, distance / len) : v3(0, 0, -distance);
   return v3_add(head.p, f);
+}
+
+// ---- the guest's world, where visionOS draws for the head (kernel/headset_page.h) ----
+
+// Where the guest's origin is in the room: at the head, upright, facing as it does.
+static inline Pose guest_origin(Pose head) {
+  return (Pose){face(ahead(head, 1), head.p), head.p};
+}
+
+// The guest takes a place on its picture, not a ray: it sends its own through there from the
+// head. So the hand's ray is followed to where windows hang, and that point is seen from the head.
+static const float kAimDepth = 1.5f;
+
+// u and v of the point on a picture of these tangents, from its top left; beyond 0..1 outside it.
+// 0 where the ray goes behind the head.
+static inline int aim_uv(Pose head, Vec3 at, Vec3 dir, const float tangent[2], float* u, float* v) {
+  const Vec3 p = pose_in(head, v3_add(at, v3_mul(dir, kAimDepth)));
+  if (p.z > -0.1f) return 0;
+  *u = 0.5f - 0.5f * p.x / p.z / tangent[0];
+  *v = 0.5f + 0.5f * p.y / p.z / tangent[1];
+  return 1;
 }
 
 // Casiez, Roussel and Vogel's "1 euro filter": steady when still, quick when moving.

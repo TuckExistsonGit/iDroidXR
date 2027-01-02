@@ -61,6 +61,7 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
         if (device.iphone()) phone()
         add(brightness(device))
         if (device == Device.MAC) add(mac())
+        if (device == Device.VISION && XrPresenter.available(a)) add(headset())
         graphics(device)
     }
 
@@ -240,6 +241,29 @@ internal class DisplayPage(a: SettingsActivity) : SettingsPage(a) {
                     text(R.string.settings_mac_resolution), elsewhere ?: sizes[cap].label, { sizes }, cap,
                     enabled = elsewhere == null, keywords = "display resolution scale dpi native 4k 分辨率 缩放 显示 原生",
                 ) { Device.MacResolutionCap.fromMaxWidth(caps[it]).save(a); a.changed() },
+            ),
+        )
+    }
+
+    private fun headset(): Section {
+        val prefs = XrPresenter.prefs(a)
+        val on = prefs.getBoolean(HeadsetView.IMMERSIVE, true)
+        val eyes = HeadsetView.EYES.toList()
+        val at = eyes.indexOf(prefs.getInt(HeadsetView.EYE, HeadsetView.DEFAULT_EYE))
+            .takeIf { it >= 0 } ?: eyes.indexOf(HeadsetView.DEFAULT_EYE)
+        val names = eyes.map { "$it×$it" }
+        return Section(
+            header = text(R.string.vision_xr_settings),
+            footer = text(R.string.vision_xr_immersive_detail),
+            items = listOf(
+                SwitchItem(text(R.string.vision_xr_immersive), on, "vr xr 3d stereo headset immersive") {
+                    prefs.edit().putBoolean(HeadsetView.IMMERSIVE, it).apply()
+                    a.changed()
+                },
+                ChoiceItem(
+                    text(R.string.vision_xr_eye), names[at], { names.map { Option(it) } }, at, enabled = on,
+                    keywords = "vr xr resolution sharp quality eye",
+                ) { prefs.edit().putInt(HeadsetView.EYE, eyes[it]).apply(); a.changed() },
             ),
         )
     }

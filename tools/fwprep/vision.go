@@ -228,7 +228,7 @@ func prepareVisionCompositor(root string) error {
 		return err
 	}
 	changed := false
-	for _, p := range visionDisplayPatches {
+	for _, p := range append(visionDisplayPatches[:len(visionDisplayPatches):len(visionDisplayPatches)], visionStereoPatches...) {
 		end := p.addr + uint64(len(p.words))*4
 		if end < p.addr || end > uint64(len(b)) {
 			return fmt.Errorf("visionOS compositor offset %#x is out of range", p.addr)

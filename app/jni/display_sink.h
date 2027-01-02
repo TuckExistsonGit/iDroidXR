@@ -13,6 +13,7 @@ struct DisplaySinkFrame {
   int fence;            // acquire fence the sink owns (-1: ready)
   uint32_t generation;  // the host's connection; buffers of another one are stale
   uint32_t seq, flags;
+  uint32_t swap;  // the guest's display swap it is the picture of (0: not known)
 };
 
 // Returns 1 if the sink took the frame, and then owes a display_sink_done for it. Called on

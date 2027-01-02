@@ -9,6 +9,7 @@
 #include "fileport.h"
 #include "fsevents.h"
 #include "gpu.h"
+#include "headset.h"
 #include "home_cores.h"
 #include "hostlink.h"
 #include "identity.h"
@@ -1900,6 +1901,7 @@ void write_safe_mode_marker(const char* culprit, bool exact, uint32_t crashes) {
   sysv_shm::release(self_pid());
   iosurface::reset();
   commpage::install();
+  headset::install(resolved);
   loader::Image exe;
   if (int e = loader::map_executable(resolved, &exe)) {
     logf("ikernel: cannot load %s: errno %d", resolved, e);

@@ -36,7 +36,7 @@ public final class VisionXrActivity extends Activity implements PanelLink.Listen
     private PanelLink link;
     private boolean started, leaving;
 
-    private final VisionPointer pointer = new VisionPointer(new VisionPointer.Output() {
+    private final VisionPointer.Output touches = new VisionPointer.Output() {
         @Override public void send(int phase, float x, float y) {
             PanelLink target = link;
             if (target != null) target.touch(SystemClock.uptimeMillis() * 1_000_000L, 0, phase, x, y, false);
@@ -44,7 +44,8 @@ public final class VisionXrActivity extends Activity implements PanelLink.Listen
         @Override public void after(long ms, Runnable action) {
             main.postDelayed(action, ms);
         }
-    });
+    };
+    private VisionPointer pointer = new VisionPointer(touches);
 
     private final InputManager.InputDeviceListener devices = new InputManager.InputDeviceListener() {
         @Override public void onInputDeviceAdded(int id) { devicesChanged(); }
@@ -106,6 +107,7 @@ public final class VisionXrActivity extends Activity implements PanelLink.Listen
 
     private void present() {
         if (leaving || isDestroyed() || started) return;
+        if (HeadsetView.page(Kernel.home(this)).exists()) pointer = new VisionPointer(touches, false);
         started = presenter.start(this);
         if (!started) onEnded(XrPresenter.FAILED);
     }
