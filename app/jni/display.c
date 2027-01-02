@@ -40,6 +40,7 @@
 #include <unistd.h>
 
 #include "../../kernel/display_link.h"
+#include "display_sink.h"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "iDroid", __VA_ARGS__)
 
@@ -107,6 +108,7 @@ static uint32_t g_on_screen_seq;
 static uint32_t g_frame_width, g_frame_height;  // of the frame on the screen
 static int g_size_changed;                     // the frames' size is not the one last told
 static struct Buffer g_buffers[kBuffers];
+static DisplaySink g_sink;  // takes the frames in the layer's place (display_sink.h)
 static int g_started;
 static float g_rate;      // the pictures a second the layer gets at most (0: not said)
 static float g_rate_set;  // what the layer was last told
@@ -275,9 +277,11 @@ static SetBufferWithRelease buffer_release_api(void) {  // g_lock held
 
 static void send_showing(void) {  // g_lock held
   if (g_client < 0) return;
-  const uint32_t flags = ((!g_layer && !g_has_surface) ? kDisplayShowingHidden : 0u) | kDisplayTellsGlassTimes |
-                         kDisplayPacesFrames | kDisplayDefersColor;
-  struct DisplayPacket p = {kDisplayShowing, g_layer != NULL, buffer_release_api() != NULL, kDisplayVersion, flags};
+  // A sink shows each frame at the headset's next refresh, so it does not keep them to their times.
+  const uint32_t flags = ((!g_layer && !g_has_surface && !g_sink) ? kDisplayShowingHidden : 0u) |
+                         kDisplayTellsGlassTimes | (g_sink ? 0u : kDisplayPacesFrames) | kDisplayDefersColor;
+  struct DisplayPacket p = {kDisplayShowing, g_layer != NULL || g_sink != NULL,
+                            g_sink != NULL || buffer_release_api() != NULL, kDisplayVersion, flags};
   ssize_t sent;
   do sent = send(g_client, &p, sizeof p, MSG_NOSIGNAL | MSG_DONTWAIT);
   while (sent < 0 && errno == EINTR);
@@ -1174,6 +1178,30 @@ static void forget_buffers(void) {
   }
 }
 
+void display_set_sink(DisplaySink sink) {
+  pthread_mutex_lock(&g_lock);
+  if (g_client >= 0 && sink && !g_sink) {
+    // Showing again after hidden is what makes the host present anew: a guest at rest sends no
+    // frame of its own accord.
+    struct DisplayPacket p = {kDisplayShowing, 0, 0, kDisplayVersion, kDisplayShowingHidden};
+    ssize_t sent;
+    do sent = send(g_client, &p, sizeof p, MSG_NOSIGNAL | MSG_DONTWAIT);
+    while (sent < 0 && errno == EINTR);
+  }
+  g_sink = sink;
+  send_showing();
+  pthread_mutex_unlock(&g_lock);
+}
+
+void display_sink_done(const struct DisplaySinkFrame* frame, int fence, int shown) {
+  // The headset's compositor gives no time of its own for the frame; the host takes none as
+  // "shown, time not known".
+  if (shown && (frame->flags & kDisplayGlassTime))
+    glass_wait(frame->generation, frame->seq, mono_ns(), -1, (struct Timing){.acquire = -1});
+  release_frame(frame->generation, frame->seq, fence, (frame->flags & kDisplayReleaseFences) != 0);
+  AHardwareBuffer_release(frame->buffer);
+}
+
 static void serve(int fd) {
   pthread_mutex_lock(&g_lock);
   pthread_mutex_lock(&g_client_lock);
@@ -1304,7 +1332,10 @@ static void serve(int fd) {
       int64_t not_before_ns = id && timed_ns && timed_seq == p.c ? timed_ns : 0;
       if (not_before_ns < t0 - 1000000000LL || not_before_ns > t0 + 250000000LL) not_before_ns = 0;
       timed_ns = 0;
-      int skip = not_before_ns ? 0 : superseded(fd);
+      pthread_mutex_lock(&g_lock);
+      const DisplaySink sink = g_sink;
+      pthread_mutex_unlock(&g_lock);
+      int skip = sink || not_before_ns ? 0 : superseded(fd);
       t0 = mono_ns();
       pthread_mutex_lock(&g_lock);
       struct Buffer* b = NULL;
@@ -1312,9 +1343,17 @@ static void serve(int fd) {
         if (g_buffers[i].buffer && g_buffers[i].id == id) b = &g_buffers[i];
       int resized = 0;
       int color_changed = 0;
-      const int had_frame = b && g_layer;
+      const int had_frame = b && (g_layer || sink);
       if (had_frame) ++g_frames;
-      if (had_frame && !skip) {
+      if (b && sink) {
+        // The sink's lock is never taken under g_lock.
+        const struct DisplaySinkFrame frame = {b->buffer, id,           b->width, b->height,
+                                               fence,     g_generation, p.c,      p.d};
+        AHardwareBuffer_acquire(frame.buffer);
+        g_frame_width = frame.width, g_frame_height = frame.height;
+        pthread_mutex_unlock(&g_lock);
+        if (!sink(&frame)) display_sink_done(&frame, fence, 0);
+      } else if (had_frame && !skip) {
         apply(b->buffer, b->width, b->height, fence, p.c, p.d, not_before_ns,
               have_pending_color ? pending_color : NULL, 0, &color_changed);
         resized = g_size_changed;

@@ -682,15 +682,17 @@ public class MainActivity extends Activity {
         int size = Math.round(44 * density), gap = Math.round(6 * density);
         android.widget.LinearLayout buttons = new android.widget.LinearLayout(this);
         buttons.setOrientation(android.widget.LinearLayout.VERTICAL);
-        int[] labels = {R.string.vision_home, R.string.vision_zoom, R.string.vision_rotate, R.string.vision_keys};
-        String[] icons = {"\u2302", "\u2295", "\u21bb", "\u2328\ufe0e"};
-        for (int i = 0; i < labels.length; i++) {
+        int[] labels = {R.string.vision_home, R.string.vision_zoom, R.string.vision_rotate, R.string.vision_keys,
+                R.string.vision_xr_enter};
+        String[] icons = {"\u2302", "\u2295", "\u21bb", "\u2328\ufe0e", "XR"};
+        int count = XrPresenter.available(this) ? labels.length : labels.length - 1;
+        for (int i = 0; i < count; i++) {
             android.widget.TextView button = new android.widget.TextView(this);
             button.setText(icons[i]);
             button.setContentDescription(getString(labels[i]));
             button.setGravity(android.view.Gravity.CENTER);
             button.setTextColor(Floating.INK);
-            button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, i == 1 ? 18 : 24);
+            button.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, i == 1 ? 18 : i == 4 ? 16 : 24);
             button.setBackground(Floating.button(this, 22));
             if (i == 0) button.setOnClickListener(v -> {
                 visionKeyboard.close();
@@ -706,6 +708,11 @@ public class MainActivity extends Activity {
                 boolean wide = panel.getWidth() >= panel.getHeight();
                 setRequestedOrientation(wide ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                         : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+            });
+            else if (i == 4) button.setOnClickListener(v -> {
+                visionKeyboard.close();
+                // The guest boots here: the headset's view joins one that runs.
+                if (panel.showsIos()) VisionXrActivity.open(this);
             });
             else {
                 visionKeyboard = new VisionKeyboard(this, button);

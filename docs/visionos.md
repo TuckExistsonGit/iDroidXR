@@ -57,6 +57,40 @@ icon. Existing launcher preferences take precedence.
   back arrow. Return Home, then open another app. A visible Android surface
   or a running launcher process alone does not verify guest interaction.
 
+## In a headset
+
+On an arm64 Android headset with an OpenXR runtime, the buttons at the side have one more,
+**View in the headset**. It puts the running guest on a large display that stays where it is in
+the room, curved or flat, with the room or black behind it.
+
+**What it is not.** The guest still draws one flat 1920 × 1080 picture, at 60 Hz. Its windows
+are not objects in the room, nothing of it is stereoscopic, and its immersive spaces do not
+surround you: the guest's own head tracking, hand tracking and room mapping stay off. The
+headset tracks your head, controllers and hands for the display and the pointer, not for the guest.
+
+**State.** The gestures, the picture path and the build are tested on a computer. No headset has
+run it yet. It is written for Quest 3 and 3S, Android XR, Pico 4 and Vive Focus 3, as far as
+iDroid itself and its GPU drivers run there, which is not established either.
+
+| | Controller | Hand |
+| --- | --- | --- |
+| Look and pinch | Point, trigger. Hold to drag | Point, pinch. Hold to drag |
+| Scroll | Stick | Pinch and drag |
+| Move the display | Squeeze, or hold the handle in the bar | Close the fist, or pinch the handle |
+| Nearer or farther | Stick while moving it | Move the hand while moving it |
+| Guest's Home | B or Y, or Home in the bar | Home in the bar |
+| Display in front of you | Left menu button, or the bar | The bar |
+
+The bar below the display also changes its size, curve and background, and leaves the headset
+view. Size, curve and background are kept. One hand or controller has the pointer at a time; the
+other takes it by pressing. A keyboard or game controller paired with the headset goes to the guest.
+
+* Hands need the runtime's hand tracking: allow it in the headset's settings, and on Android XR
+  when iDroid asks. Without it, controllers still work.
+* The display is flat where the runtime has no cylinder layer, and the background black where it
+  has no passthrough. The bar leaves out what cannot be had.
+* `adb logcat -s iDroidXR` says which runtime, extensions and controller bindings were taken.
+
 ## How the port fits together
 
 `ikernel` provides the kernel interfaces and a virtual digitizer.
@@ -97,8 +131,16 @@ including its own `ikernel.log` and `gpu-host.log`.
   the first frame. A delayed Home request can wake the launcher once per
   cold boot if Chrome is up but the launcher has yet to start.
 
-This is a fixed-view experiment. There is no stereoscopic passthrough,
-head or hand tracking, or guest audio driver in this mode. The tile adapter
+* In a headset `VisionXrActivity` has a panel link of its own, and `app/jni/xr.c` takes the
+  display link's buffers in SurfaceFlinger's place (`app/jni/display_sink.h`). Each is drawn
+  once into an OpenXR swapchain and given back with a fence, so the headset's compositor keeps
+  the display still in the room however slowly the guest draws. `app/jni/xr_input.h` makes
+  the pointer from aim poses: a pinch aims where the hand was just before the fingers closed,
+  and a press becomes a drag only past a small distance. It goes through the same
+  `VisionPointer` as touch, so the guest and the links are unchanged.
+
+This is a fixed-view experiment. The guest has no stereoscopic passthrough,
+head or hand tracking of its own, or audio driver in this mode. The tile adapter
 covers the selector needed to open the UI. General tile shading, complex 3D
 materials and video effects remain incomplete. Some windows or effects may
 draw black. Online services, sign-in, purchases and third-party apps are

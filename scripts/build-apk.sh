@@ -36,6 +36,12 @@ STRIP="$(dirname "$CC")/llvm-strip"
 # runs as the app's (tools/display-relay.c), a program named as a library so that it is unpacked.
 "$CC" -O2 -Wall -Wextra -shared -fPIC -o "$O/lib/arm64-v8a/libidroidpanel.so" app/jni/display.c app/jni/video.c \
   -landroid -lnativewindow -llog -ldl
+# visionOS in a headset (app/jni/xr.c), loaded only on a device with an OpenXR runtime.
+scripts/fetch-openxr.sh
+"$CC" -O2 -Wall -Wextra -shared -fPIC -Wl,--no-undefined -I build/openxr/include \
+  -o "$O/lib/arm64-v8a/libidroidxr.so" app/jni/xr.c -L "$O/lib/arm64-v8a" -lidroidpanel \
+  -L build/openxr/lib -lopenxr_loader -lEGL -lGLESv3 -landroid -lnativewindow -ljnigraphics -llog -lm
+"$STRIP" -o "$O/lib/arm64-v8a/libopenxr_loader.so" build/openxr/lib/libopenxr_loader.so
 "$CC" -O2 -Wall -Wextra -fPIE -pie -o "$O/lib/arm64-v8a/libidroidrelay.so" tools/display-relay.c
 # The keyboard's taker (app/jni/keygrab.c), run as the shell user or root (KeyboardCapture.java).
 "$CC" -O2 -Wall -Wextra -fPIE -pie -o "$O/lib/arm64-v8a/libidroidkeygrab.so" app/jni/keygrab.c
@@ -125,6 +131,7 @@ if [ -f app/libs/LICENSES.txt ]; then
   mkdir -p "$O/assets"
   cat app/libs/LICENSES.txt >> "$O/assets/NOTICES.txt"
 fi
+cat build/openxr/LICENSES.txt >> "$O/assets/NOTICES.txt"
 # The Unicode data in ikernel (kernel/gen/unicode_names.inc).
 mkdir -p "$O/assets"
 { echo "== Unicode Character Database"; cat kernel/gen/UNICODE-LICENSE.txt; echo; } >> "$O/assets/NOTICES.txt"

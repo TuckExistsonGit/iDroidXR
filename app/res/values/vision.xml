@@ -13,4 +13,16 @@
     <string name="vision_keys_busy">No keyboard slot is available. Try again when the display is connected or unplug an external keyboard.</string>
     <string name="vision_wait">Waiting for the visionOS display</string>
     <string name="vision_wait_detail">The first boot can take several minutes. If the display stays blank, check the boot and GPU logs.</string>
+    <string name="vision_xr_enter">View in the headset</string>
+    <string name="vision_xr_exit">Leave the headset view</string>
+    <string name="vision_xr_move">Hold to move</string>
+    <string name="vision_xr_smaller">Smaller</string>
+    <string name="vision_xr_larger">Larger</string>
+    <string name="vision_xr_curved">Curved display</string>
+    <string name="vision_xr_flat">Flat display</string>
+    <string name="vision_xr_show_room">Show the room</string>
+    <string name="vision_xr_hide_room">Hide the room</string>
+    <string name="vision_xr_recenter">Bring the display in front of me</string>
+    <string name="vision_xr_none">This headset\'s OpenXR runtime could not be used.</string>
+    <string name="vision_xr_failed">The headset view stopped. visionOS is still running.</string>
 </resources>

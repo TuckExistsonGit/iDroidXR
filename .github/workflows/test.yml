@@ -117,7 +117,7 @@ jobs:
                 guest=true ;;
               scripts/device.sh|guest/installer/*)
                 guest=true; host=true ;;
-              tests/host/*Test.java|tests/host/firmware-stubs/*)
+              tests/host/*Test.java|tests/host/firmware-stubs/*|tests/host/xrinputtest.c)
                 android=true ;;
               tests/host/test_*.py)
                 host_py=true ;;
@@ -205,6 +205,13 @@ jobs:
       - name: Host Python tests
         if: needs.plan.outputs.host_py == 'true'
         run: python3 -m unittest discover -s tests/host -p 'test_*.py'
+      - name: Headset input tests
+        if: needs.plan.outputs.android == 'true'
+        run: |
+          mkdir -p build/host
+          cc -std=gnu11 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+            tests/host/xrinputtest.c -lm -o build/host/xrinputtest
+          build/host/xrinputtest
       - name: Java unit tests
         if: needs.plan.outputs.android == 'true'
         run: |

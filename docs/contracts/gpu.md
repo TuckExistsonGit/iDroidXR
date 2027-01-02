@@ -174,6 +174,7 @@ operations (G2) do not change; its framing and memory do (G12).
   | Presenter | Buffer | State |
   | --- | --- | --- |
   | Android | `AHardwareBuffer` to SurfaceFlinger, over the display link | in tree |
+  | Android, in a headset | the same buffers, drawn by the app on a display in an OpenXR scene (`app/jni/display_sink.h`, `app/jni/xr.c`); visionOS only | in tree, not yet run on a headset |
   | macOS | a `CAMetalLayer` in the app's window | carryseed (`display_out_mac.mm`) |
   | Linux desktop | dmabuf to a Wayland compositor | none yet |
   | Browser | a canvas's WebGPU texture | experimental |

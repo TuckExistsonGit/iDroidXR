@@ -58,7 +58,8 @@ scripts/build-apk.sh        # the Android app           -> build/apk/idroid.apk
 
 `scripts/build-apk.sh` also compiles `tools/fwprep` for Android (with Go) and packs whatever
 has been built of the other components; if a piece is missing, it prints what the APK will
-lack.
+lack. It fetches Khronos's OpenXR loader for the [headset view](visionos.md#in-a-headset) once,
+checked against a fixed SHA-256 (`scripts/fetch-openxr.sh` -> `build/openxr`).
 
 The app's own code and resources are built by Gradle (`app/build.gradle.kts`), which the script
 runs through `./gradlew`. The first run downloads Gradle and the Android Gradle plugin, some

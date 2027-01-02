@@ -28,6 +28,7 @@ PREBUILT_TESTS="
   disknodeopentest
   displaygeometrytest
   displayreleasetest
+  displaysinktest
   displayrelaytest
   statusmemtest
   fsynctest
@@ -198,6 +199,7 @@ HOST_TESTS="
   displayeventstest
   displaygeometrytest
   displayreleasetest
+  displaysinktest
   displayrelaytest
   statusmemtest
   keygrabtest
@@ -450,6 +452,11 @@ if [ -x "$CXX" ]; then
   spawn "$(dirname "$CXX")/clang" --target=aarch64-linux-android33 -std=gnu11 -O2 -static \
     -ffunction-sections -fdata-sections -Wl,--gc-sections,--wrap=pthread_create \
     tests/host/displayreleasetest.c -o build/host/displayreleasetest
+  # The sink test reaches the presenter's code; what stays unresolved is SurfaceFlinger's,
+  # which it never calls.
+  spawn "$(dirname "$CXX")/clang" --target=aarch64-linux-android33 -std=gnu11 -O2 -static \
+    -Wl,--unresolved-symbols=ignore-all \
+    tests/host/displaysinktest.c -ldl -o build/host/displaysinktest
   spawn "$(dirname "$CXX")/clang" --target=aarch64-linux-android33 -std=gnu11 -O2 -static -pthread \
     -ffunction-sections -fdata-sections -Wl,--gc-sections \
     tests/host/displayrelaytest.c -o build/host/displayrelaytest

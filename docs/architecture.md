@@ -293,6 +293,11 @@ benchmarking, and [docs/gpu/README.md](gpu/README.md) for driver workaround deep
   that iOS takes only as it boots were; the settings count those that differ now and offer the
   restart. A new setting of that kind goes into `BootedSettings.now`.
 
+- **In a headset (`VisionXrActivity.java`, `XrPresenter.java`, `app/jni/xr.c`).** The running
+  visionOS on a display in an OpenXR scene, with controllers and hands for its pointer
+  ([visionos.md](visionos.md#in-a-headset)). `libidroidxr.so` and Khronos's loader are loaded
+  only on a device that has an OpenXR runtime.
+
 - **Display & input (`PanelView.java`, `DisplayLink.java`, `PanelLink.java`, `OrientationLockSync.java`).** Shows the
   panel full-screen under Android's hidden system bars and around camera cutouts (sized as
   large as fits when aspect ratios differ). There are no on-screen hardware buttons:
